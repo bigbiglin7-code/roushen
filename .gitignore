@@ -4,3 +4,5 @@ publish/
 roushen.zip
 node_modules/
 .claude/settings.local.json
+# 发抖音、小红书用的视频和图，太大，不进版本记录
+宣传/
