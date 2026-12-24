@@ -1,0 +1,6 @@
+# npm run stamp 会重新生成
+publish/
+# 上传用的临时压缩包
+roushen.zip
+node_modules/
+.claude/settings.local.json

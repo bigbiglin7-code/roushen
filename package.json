@@ -1,0 +1,13 @@
+{
+  "name": "roushen-securities",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "肉身证券：把身体当股票操盘。纯静态网页，无依赖。",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "node serve.mjs",
+    "stamp": "node stamp.mjs"
+  },
+  "license": "AGPL-3.0-only"
+}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- 肉身证券的图标：杠铃片是两根阳线，人在下面举。改了这里要重新导出 icons/ 里的 PNG，做法见 AGENTS.md -->
+<rect width="512" height="512" fill="#000"/>
+<g id="mark" transform="translate(256 256) scale(.95) translate(-256 -252)">
+<path d="M112 152H400V176H112Z" fill="#fff"/>
+<rect x="225" y="196" width="62" height="60" rx="8" fill="#fff"/>
+<path d="M164 170H206L222 260L238 276H274L290 260L306 170H348L324 296L300 326V366L328 464H284L262 390H250L228 464H184L212 366V326L188 296Z" fill="#fff"/>
+<path d="M67.500 40H88.500V87H67.500ZM67.500 241H88.500V288H67.500ZM423.500 40H444.500V87H423.500ZM423.500 241H444.500V288H423.500Z" fill="#FF4A4A"/>
+<path d="M46.500 96.500H109.500V231.500H46.500ZM402.500 96.500H465.500V231.500H402.500Z" fill="none" stroke="#FF4A4A" stroke-width="21"/>
+</g>
+</svg>
