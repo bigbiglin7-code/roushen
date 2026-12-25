@@ -9,7 +9,7 @@
 - 一部分动作名对照了两个公开动作库的英文名，中文是自己译的：
   - [exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset)，Copyright (c) 2026 Hasan Emir Yıldırım，数据部分是 MIT 许可，全文附在下面。它的图片和动图不在 MIT 范围内，这里没有用。
   - [free-exercise-db](https://github.com/yuhonas/free-exercise-db)，公有领域（Unlicense）。
-- 一部分动作的叫法，参考了抖音「早已（足球体能教练）」公开视频里的说法。
+- 一部分动作的叫法，参考了抖音上几位体能教练公开视频里的说法：早已（足球体能教练）、陆一｜体能教练、旺 体能训练、足球体能廖教练、Conditioning .魏威、会踢球的体能师、大海运动表现。
 - 其余是常见的训练动作。
 
 ## 营养和热量
