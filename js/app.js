@@ -3,8 +3,8 @@ import * as S from './store.js';
 import * as V from './pages.js';
 import { say as roast, kindOf, foodFacts, orderContext, overPoints } from './roast.js';
 import { findFood, catOf, findLift, findMove, SPORTS } from './foods.js';
-import { html, toStr, f1, sg, pc, hrsCn, hrs, md, wk, MASK, kindOfLift, unitOf, valueText } from './ui.js';
-import { groupMoves } from './charts.js';
+import { html, toStr, f1, sg, pc, ink, hrsCn, hrs, md, wk, MASK, kindOfLift, unitOf, valueText } from './ui.js';
+import { groupMoves, crossMark } from './charts.js';
 import { readInputs, readPaste, readTable, TEMPLATE, ASK_AI } from './importers.js';
 import { drawCard } from './card.js';
 import { encode, decode } from './share.js';
@@ -25,7 +25,7 @@ const newImport = () => ({ span: '365', page: 0, omit: [], excluded: [], choices
 const newCloud = () => ({ folders: '', docs: false, url: '', err: '', busy: false });
 const newMove = () => ({ name: '', kind: 'kg', side: false, tag: '', q: '', lib: '' });
 const styleOf = (kind, side) => ({ ...(kind === 'bw' ? { bw: true } : kind === 'kg' ? {} : { by: kind }), ...(side ? { side: true } : {}) });
-const ui = { tab: 'line', date: realToday(), today: realToday(), open: null, rep: 'day', heat: 2, buy: newBuy(clock()), sell: { tab: 'lift', tag: '', name: '跑步', own: null, min: 30, t: clock() }, move: newMove(), set: {}, form: newForm(), pending: null, imp: newImport(), last: null, ai: null, cloud: newCloud(), cloudBusy: false, diet: newDiet(), fold: {} };
+const ui = { tab: 'line', k: { n: {}, off: 0, sub: 'vol' }, date: realToday(), today: realToday(), open: null, rep: 'day', heat: 2, buy: newBuy(clock()), sell: { tab: 'lift', tag: '', name: '跑步', own: null, min: 30, t: clock() }, move: newMove(), set: {}, form: newForm(), pending: null, imp: newImport(), last: null, ai: null, cloud: newCloud(), cloudBusy: false, diet: newDiet(), fold: {} };
 const st = () => demo || real;
 
 // ---------- 组装给页面用的数据 ----------
@@ -401,7 +401,9 @@ const chooseFood = (f) => { Object.assign(ui.buy, { name: f.name, kcal: f.kcal[u
 // 换账本时收掉旧提示，免得“撤回”把演示数据写进真实账本
 const setDemo = (on) => { $('#toast')?.remove(); ui.imp = newImport(); ui.last = null; demo = on ? demoState(realToday()) : null; ui.date = realToday(); ui.open = null; ui.set = {}; ui.buy = newBuy(); go('/'); };
 const act = {
-  tab: (d) => { ui.tab = d.v; render(); },
+  tab: (d) => { ui.tab = d.v; ui.k.off = 0; render(); },
+  ksub: (d) => { ui.k.sub = d.v; render(); },
+  kzoom: (d) => { const v = V.kView(C); hideTip(); setK({ n: Math.round(v.n * (d.v > 0 ? 0.7 : 1.45)), off: v.off }); },
   day: (d) => setDay(E.addDays(ui.date, Number(d.v))),
   goday: (d) => { ui.date = d.d; if (path() === '/diet') ui.diet.back = true; },
   // 点日期弹出月历。按钮的值是日期，m: 开头的是翻月份
@@ -703,36 +705,94 @@ document.addEventListener('drop', (e) => { const files = [...e.dataTransfer.file
 document.addEventListener('paste', (e) => { const files = [...e.clipboardData.files], typing = e.target.matches?.('input,textarea'); if (typing && !files.length || files.length && e.clipboardData.getData('text/plain')) return; e.preventDefault(); inbox(files, e.clipboardData.getData('text/plain')); });
 
 // ---------- 图表上的读数 ----------
-let pinned = false; // 日 K 点过一根，弹窗就停住，鼠标移开也不跟着跑，好去点它
-const hideTip = () => { pinned = false; $('#tip')?.remove(); document.querySelectorAll('.cross').forEach((c) => c.setAttribute('d', '')); };
-function readout(svg, x) { // x 是 0 到 366 的横坐标，返回 [文字, 对齐的横坐标, 能点进去的日期]
-  const kind = svg.dataset.chart, step = Number(svg.dataset.step), i = Math.floor(x / step), days = m.days;
-  const bar = (b, unit, n = 1) => `${b.end && b.end !== b.d ? `${md(b.d)} 到 ${md(b.end)}` : md(b.d)}  收 ${b.c.toFixed(n)}${unit}  ${pc((b.c / b.o - 1) * 100)}`;
+// 图上面的均线、副图的指标，写第 i 根的数
+const nums = (v, i) => { paint('readout', V.maLine(v.all, i)); const el = $('.subname'); if (el) el.innerHTML = toStr(V.subName(v.sub, v.all, i)); };
+let pinned = false; // 点过一根，光标和面板就停住，鼠标移开也不跟着跑，好去点它
+const hideTip = () => {
+  pinned = false; if (!$('#tip')) return;
+  $('#tip').remove(); document.querySelectorAll('.cr').forEach((c) => c.replaceChildren());
+  if ($('#readout')) { const v = V.kView(C); nums(v, v.to - 1); }
+};
+// 返回 { x 对齐的横坐标, text 一行字 } 或 { x, v 收盘, rows 面板里的各行, d 能点进去的日期 }
+function readout(svg, x) {
+  const kind = svg.dataset.chart, step = Number(svg.dataset.step), i = Math.floor(x / step), days = m.days, at = i * step + step / 2;
+  const span = (b) => (b.end && b.end !== b.d ? `${md(b.d)} 到 ${md(b.end)}` : md(b.d));
+  const bar = (b, name, pct, n = 1, more = []) => { const c = (v) => ink(v - (b.prev ?? b.o)); return { x: at, v: b.c, date: b.end ? md(b.end) : md(b.d), rows: [[name], ['开', b.o.toFixed(n), c(b.o)], ['高', b.h.toFixed(n), c(b.h)], ['低', b.l.toFixed(n), c(b.l)], ['收', b.c.toFixed(n), c(b.c)], ['涨跌', pc(pct), ink(pct)], ...more] }; };
+  const ate = (b) => [['吃', String(b.intake)], ['练', String(b.burn)]];
   if (kind === 'day') {
-    const x0 = Number(svg.dataset.x0), x1 = Number(svg.dataset.x1), at = (h) => (h - x0) / (x1 - x0) * 366, l = m.today.path; if (!l.length) return null;
-    const e = l.reduce((a, b) => (Math.abs(at(b.h) - x) < Math.abs(at(a.h) - x) ? b : a)); return [`${e.rec?.timeUnknown ? '时间未报' : e.rec ? e.rec.t || e.rec.up : e.label === 'win' ? '窗口' : '收盘'}  ${V.moveName(C, { ...e, recs: e.rec ? [e.rec] : [] })}  ${sg(e.pts)}`, at(e.h)];
+    const x0 = Number(svg.dataset.x0), x1 = Number(svg.dataset.x1), pw = 326, xOf = (h) => (h - x0) / (x1 - x0) * pw, l = m.today.path; if (!l.length) return null;
+    const e = l.reduce((a, b) => (Math.abs(xOf(b.h) - x) < Math.abs(xOf(a.h) - x) ? b : a)), t = e.rec?.timeUnknown ? '时间未报' : e.rec ? e.rec.t || e.rec.up : e.label === 'win' ? '窗口' : '收盘';
+    return { x: xOf(e.h), v: e.v, text: `${t}  ${V.moveName(C, { ...e, recs: e.rec ? [e.rec] : [] })}  ${sg(e.pts)}` };
   }
-  const pick = (l) => (l[i] ? [l[i], i * step + step / 2] : [null]);
-  if (kind === 'k') { const [d, c] = pick(days.slice(-36)); return d && [`${md(d.d)} ${wk(d.d)}  收 ${f1(d.c)}  ${pc(d.pct)}`, c, d.d]; }
-  if (kind === 'w') { const [b, c] = pick(E.weekly(days).slice(-26)); return b && [bar(b, ''), c]; }
-  if (kind === 'prot') { const [d, c] = pick(days.slice(-14)); return d && [d.prot == null ? `${md(d.d)}  没写蛋白质` : `${md(d.d)}  蛋白质 ${d.prot} / ${d.protGoal} 克${d.protOn ? '' : '，没写全，不打分'}`, c]; }
-  if (kind === 'gap') { const [d, c] = pick(days.slice(-14)); return d && [d.gap == null ? `${md(d.d)}  ${d.under === 'forgot' ? '标了漏记，不算缺口' : '没记饮食'}` : `${md(d.d)}  吃 ${d.intake}  练 ${d.burn}  缺口 ${d.gap}${d.fast ? '  断食日' : ''}`, c]; }
-  if (kind === 'kg') { if (C.mask) return null; const p = m.weighs.map((w) => ({ d: w.d, v: w.kg })); const [b, c] = pick(E.weeklyValues([{ ...p[0], o: st().profile.startKg }, ...p.slice(1)]).slice(-26)); return b && [bar(b, ' kg'), c]; }
-  if (kind === 'lift') { const { lift, pts } = E.liftHistory(st(), m, decodeURIComponent(path().split('/')[2])); if (C.mask && lift.bw) return null; const [b, c] = pick(E.weeklyValues(pts).slice(-26)); return b && [bar(b, ' ' + unitOf(lift), lift.by ? 0 : 1), c]; }
+  if (kind === 'five') { const d = days.slice(-5)[i]; return d && { ...bar(d, `${md(d.d)} ${wk(d.d)}`, d.pct, 1, ate(d)), d: d.d }; }
+  if (['k', 'w', 'm'].includes(kind)) {
+    const v = V.kView(C), b = v.bars[i]; if (!b) return null;
+    return { ...bar(b, kind === 'k' ? `${md(b.d)} ${wk(b.d)}` : kind === 'm' ? b.d.slice(0, 7) : span(b), b.pct, 1, ate(b)), i: v.from + i, view: v, ...(kind === 'k' && { d: b.d }) };
+  }
+  if (kind === 'prot') { const d = days.slice(-14)[i]; return d && { x: at, text: d.prot == null ? `${md(d.d)}  没写蛋白质` : `${md(d.d)}  蛋白质 ${d.prot} / ${d.protGoal} 克${d.protOn ? '' : '，没写全，不打分'}` }; }
+  if (kind === 'gap') { const d = days.slice(-14)[i]; return d && { x: at, text: d.gap == null ? `${md(d.d)}  ${d.under === 'forgot' ? '标了漏记，不算缺口' : '没记饮食'}` : `${md(d.d)}  吃 ${d.intake}  练 ${d.burn}  缺口 ${d.gap}${d.fast ? '  断食日' : ''}` }; }
+  if (kind === 'kg') { if (C.mask) return null; const p = m.weighs.map((w) => ({ d: w.d, v: w.kg })), b = E.weeklyValues([{ ...p[0], o: st().profile.startKg }, ...p.slice(1)]).slice(-26)[i]; return b && bar(b, span(b), (b.c / b.o - 1) * 100); }
+  if (kind === 'lift') { const h = E.liftHistory(st(), m, decodeURIComponent(path().split('/')[2])), l = h.lift; if (C.mask && l.bw) return null; const b = V.liftBars(C, h).bars[i]; return b && bar(b, span(b), (b.c / b.o - 1) * 100, l.by ? 0 : 1, b.vol ? [['成交', `${Math.round(b.vol)} ${unitOf(l)}`]] : []); }
   return null;
 }
-function point(e) {
+function show(svg, clientX, pin) {
+  const b = svg.getBoundingClientRect(), k = b.width / 366, r = readout(svg, Math.max(0, (clientX - b.left) / k)); hideTip(); if (!r) return;
+  const { hi, lo, top = 16, main, bottom, digits } = svg.dataset, H = svg.viewBox.baseVal.height, mainY = Number(main || H - 22);
+  const y = r.v == null || hi == null ? null : Number(top) + (hi - r.v) / (hi - lo) * (mainY - top);
+  $('.cr', svg).innerHTML = toStr(crossMark({ x: r.x, y, price: r.v?.toFixed(Number(digits) || 0), date: r.date, top: Number(top), main: mainY, bottom: Number(bottom || mainY) }));
+  if (r.view) nums(r.view, r.i);
+  const t = Object.assign(document.createElement(r.d ? 'a' : 'div'), { id: 'tip' });
+  if (r.rows) { const [[name], ...rows] = r.rows; t.className = 'panel'; t.innerHTML = toStr(html`<b>${name}</b>${rows.map(([a, v, c]) => html`<span>${a}</span><i class="${c || ''}">${v}</i>`)}${r.d && html`<em>看这天 ›</em>`}`); } else t.textContent = r.text;
+  if (r.d) { t.href = '#/trade'; t.classList.add('go'); Object.assign(t.dataset, { act: 'goday', d: r.d }); }
+  document.body.append(t); pinned = pin;
+  // 面板放在光标对面那一边，不挡正在看的那根
+  t.style.left = `${r.rows ? (r.x > 163 ? b.left + 4 : b.left + 326 * k - t.offsetWidth - 4) : Math.max(4, Math.min(innerWidth - t.offsetWidth - 4, b.left + r.x * k - t.offsetWidth / 2))}px`;
+  t.style.top = `${r.rows ? Math.max(4, b.top + 14 * k) : Math.max(4, b.top - t.offsetHeight + 14)}px`;
+}
+// 换一段看：只换图这一块，不重画整页，拖的时候才跟手
+function setK({ n, off }) {
+  const u = ui.k, old = V.kView(C), v = V.kView(C, { n: { ...u.n, [ui.tab]: n }, off }); if (v.n === old.n && v.off === old.off) return;
+  u.n[ui.tab] = v.n; u.off = v.off;
+  const box = $('#kpane'), next = document.createElement('div'); next.innerHTML = toStr(V.kPane(C));
+  const a = $('svg', box), b = $('svg', next); for (const x of b.attributes) a.setAttribute(x.name, x.value); a.replaceChildren(...b.childNodes); // 图本身留着，手指还按在它上面
+  $('#readout').replaceWith($('#readout', next)); $('.kbar', box).replaceWith($('.kbar', next));
+}
+// 日 K、周 K、月 K 的手势：左右拖是翻看，两指捏合是缩放，点一下或按住出十字光标
+const fingers = new Map(); let hand = null;
+const scalable = (svg) => ['k', 'w', 'm'].includes(svg?.dataset.chart);
+document.addEventListener('pointerdown', (e) => {
   if (e.target.closest?.('#tip')) return;
   const svg = e.target.closest?.('svg[data-chart]'); if (!svg || !m) { hideTip(); return; }
-  const b = svg.getBoundingClientRect(), r = readout(svg, (e.clientX - b.left) / b.width * 366); hideTip(); if (!r) return;
-  const vb = svg.viewBox.baseVal; $('.cross', svg).setAttribute('d', `M${r[1].toFixed(1)} 16V${vb.height - 22}`);
-  const t = Object.assign(document.createElement(r[2] ? 'a' : 'div'), { id: 'tip', textContent: r[0] });
-  if (r[2]) { t.href = '#/trade'; t.className = 'go'; Object.assign(t.dataset, { act: 'goday', d: r[2] }); t.append(Object.assign(document.createElement('b'), { textContent: '看这天 ›' })); pinned = e.type === 'pointerdown'; }
-  document.body.append(t);
-  t.style.left = `${Math.max(4, Math.min(innerWidth - t.offsetWidth - 4, b.left + r[1] / 366 * b.width - t.offsetWidth / 2))}px`; t.style.top = `${Math.max(4, b.top - t.offsetHeight + (r[2] ? 26 : 14))}px`; // 能点的弹窗放低一点，别盖住上面的分时、日 K 按钮
-}
-document.addEventListener('pointerdown', point);
-document.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse' && !pinned) point(e); });
+  if (!scalable(svg)) { show(svg, e.clientX, true); return; }
+  try { svg.setPointerCapture(e.pointerId); } catch { /* 抓不住也能用 */ }
+  fingers.set(e.pointerId, e.clientX); clearTimeout(hand?.timer);
+  const v = V.kView(C);
+  if (fingers.size === 2) { const [p, q] = [...fingers.values()]; hand = { svg, mode: 'pinch', gap: Math.max(20, Math.abs(p - q)), n: v.n, off: v.off }; hideTip(); return; }
+  hand = { svg, x: e.clientX, n: v.n, off: v.off, mode: pinned ? 'look' : '' };
+  if (!pinned) { const h = hand; h.timer = setTimeout(() => { if (hand === h && !h.mode) { h.mode = 'look'; h.held = true; show(svg, h.x, true); } }, 260); }
+});
+document.addEventListener('pointermove', (e) => {
+  if (hand && fingers.has(e.pointerId)) {
+    fingers.set(e.pointerId, e.clientX);
+    if (hand.mode === 'pinch') { const [p, q] = [...fingers.values()]; if (fingers.size > 1) setK({ n: Math.round(hand.n * hand.gap / Math.max(20, Math.abs(p - q))), off: hand.off }); return; }
+    const dx = e.clientX - hand.x;
+    if (!hand.mode && Math.abs(dx) > 6) { hand.mode = 'pan'; clearTimeout(hand.timer); hideTip(); }
+    if (hand.mode === 'pan') setK({ n: hand.n, off: Math.max(0, hand.off + Math.round(dx / (hand.svg.getBoundingClientRect().width / 366 * Number(hand.svg.dataset.step)))) });
+    else if (hand.mode === 'look' && (hand.held || Math.abs(dx) > 3)) { hand.moved = true; show(hand.svg, e.clientX, true); }
+    return;
+  }
+  const svg = !e.target.closest?.('#tip') && e.target.closest?.('svg[data-chart]');
+  if (svg && m && (e.buttons || e.pointerType === 'mouse' && !pinned)) show(svg, e.clientX, !!e.buttons);
+  else if (!svg && e.pointerType === 'mouse' && !pinned && !e.target.closest?.('#tip')) hideTip();
+});
+const lift = (e) => {
+  if (!fingers.delete(e.pointerId) || !hand) return;
+  clearTimeout(hand.timer);
+  if (e.type === 'pointerup' && (!hand.mode || hand.mode === 'look' && !hand.moved && !hand.held)) show(hand.svg, e.clientX, true); // 点一下
+  if (!fingers.size) hand = null;
+};
+document.addEventListener('pointerup', lift);
+document.addEventListener('pointercancel', lift);
 document.addEventListener('scroll', hideTip, true);
 
 // ---------- 启动 ----------

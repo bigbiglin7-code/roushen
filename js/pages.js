@@ -1,5 +1,5 @@
 import { html, raw, f1, sg, pc, ink, hrs, md, wk, MASK, KINDS_OF_LIFT, kindOfLift, unitOf, valueText, loadText, amountText, setText, paceText, topText, weightText, diffText, bigValue, when } from './ui.js';
-import { kchart, intraday, groupMoves, gapChart, protChart, nightChart } from './charts.js';
+import { kchart, intraday, fiveDay, spark, groupMoves, gapChart, protChart, nightChart } from './charts.js';
 import * as E from './engine.js';
 import { HEAT } from './roast.js';
 import { likeLifts, moreOf } from './store.js';
@@ -11,8 +11,12 @@ import { FOODS, SIZES, DEFAULT_COMMON, SPORTS, EFFORT, MOVES, searchMoves, findM
 
 // ---------- 小零件 ----------
 const head = (title, right, back) => html`<header class="top">${back && html`<a href="#${back[0]}" class="back">‹ ${back[1]}</a>`}<h1>${title}</h1><span class="sub">${right}</span></header>`;
-const NAV = [['/', '大盘'], ['/pos', '持仓'], ['/trade', '交易'], ['/rank', '龙虎榜'], ['/report', '战报']];
-export const nav = (on) => html`<nav aria-label="主导航">${NAV.map(([p, n]) => html`<a href="#${p}" class="${p === '/trade' ? 'hot' : ''}"${p === on && raw(' aria-current="page"')}>${n}</a>`)}</nav>`;
+const NAV = [['/', '大盘', 'M7 3v3M7 14v4M4.500 6h5v8h-5ZM16 5v3M16 17v3M13.500 8h5v9h-5Z'], ['/pos', '持仓', 'M4 7h15v12H4ZM8.500 7V4h6v3M4 12h15'], ['/trade', '交易', 'M4 8.500h14L14 4.500M19 14.500H5l4 4'], ['/rank', '龙虎榜', 'M4 20v-7h4.500v7M9.200 20V5h4.600v15M14.500 20v-10H19v10M3 20h17'], ['/report', '战报', 'M5.500 3.500h12v16h-12ZM8.500 8h6M8.500 11.500h6M8.500 15h3.500']];
+export const nav = (on) => html`<nav aria-label="主导航">${NAV.map(([p, n, d]) => html`<a href="#${p}" class="${p === '/trade' ? 'hot' : ''}"${p === on && raw(' aria-current="page"')}><svg viewBox="0 0 23 23" aria-hidden="true"><path d="${d}"/></svg>${n}</a>`)}</nav>`;
+// 不在大盘页时，底部也看得到指数
+const ticker = (C) => { const t = C.m.today, c = ink(t.chg) || 'fl'; return html`<a class="ticker" href="#/"><span>身体大盘</span><b class="${c}">${f1(t.c)}</b><span class="${c}">${sg(t.chg)}</span><span class="${c}">${pc(t.pct)}</span><i>›</i></a>`; };
+// 盘口：两个一行，名字靠左、数字靠右
+const stats = (list, cls = '') => html`<dl class="stat ${cls}">${list.map(([k, v, c]) => html`<div><dt>${k}</dt><dd class="${c || ''}">${v}</dd></div>`)}</dl>`;
 const cell = (k, v, cls = '') => html`<div><div class="lab">${k}</div><div class="val ${cls}">${v}</div></div>`;
 const sec = (t, r) => html`<div class="sec"><h2>${t}</h2><span>${r}</span></div>`;
 const seg = (act, list, on) => html`<div class="seg" style="grid-template-columns:repeat(${list.length},minmax(0,1fr))">${list.map(([v, n]) => html`<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${String(v) === String(on)}">${n}</button>`)}</div>`;
@@ -84,22 +88,55 @@ export function home(C) {
   const cl = C.s.settings.cloud, note = cl.url && !C.demo
     ? html`<div class="two pair"><button type="button" class="btn line notebtn" data-act="cloud-go"${C.ui.cloudBusy && raw(' disabled')}>${C.ui.cloudBusy ? '正在读云端' : '更新'}<small>${C.ui.cloudBusy ? '大约十秒' : cl.at ? `上次 ${when(cl.at)}` : '读云端月记'}</small></button><a class="btn line notebtn" href="#/note">丢进来就记<small>文字或文件</small></a></div>`
     : html`<a class="btn line notebtn" href="#/note">丢进来就记<small>一段话或一个文件，自动入账</small></a>`;
-  const row = (href, name, tag, last, chg, cls) => html`<a class="row stock" href="#${href}"><span class="nm">${name}<small>${tag}</small></span><span>${last}</span><span class="${cls}">${chg}</span></a>`;
-  const dw = w.length > 1 ? w.at(-1).kg - w.at(-2).kg : 0;
+  const row = (href, name, tag, last, chg, cls, line = []) => html`<a class="row stock" href="#${href}"><span class="nm">${name}<small>${tag}</small></span>${spark(line)}<span>${last}</span><span class="chg ${cls}">${chg}</span></a>`;
+  const dw = w.length > 1 ? w.at(-1).kg - w.at(-2).kg : 0, run = E.streak(days), swing = (t.h - t.l) / t.prev * 100;
   return html`<header class="top"><h1>肉身证券</h1><span class="sub">${C.demo && html`<button type="button" class="tag" data-act="demo-off">退出演示</button>`}<span>${md(C.today)}<i> ${wk(C.today)}</i> ${status(C)}</span><a href="#/me" class="gear">我的</a></span></header>
-<main><section class="quote"><div><h2 class="yl">身体大盘指数</h2><div class="big ${ink(t.chg) || 'fl'}"><b>${f1(t.c)}</b><span>${sg(t.chg)}<br>${pc(t.pct)}</span></div></div>
-<dl><dt>今开</dt><dd class="${ink(t.o - t.prev)}">${f1(t.o)}</dd><dt>最高</dt><dd class="${ink(t.h - t.prev)}">${f1(t.h)}</dd><dt>最低</dt><dd class="${ink(t.l - t.prev)}">${f1(t.l)}</dd><dt>昨收</dt><dd>${f1(t.prev)}</dd></dl></section>
-<div class="tabs">${[['line', '分时'], ['k', '日 K'], ['w', '周 K']].map(([v, n]) => html`<button type="button" data-act="tab" data-v="${v}" aria-pressed="${tab === v}">${n}</button>`)}<span id="readout" aria-live="polite">${tab === 'line' ? `开户 ${days.length} 天，记吃不记打` : html`<i class="w">MA5 ${i > 3 ? f1(E.ma(days, 5, i)) : '--'}</i> <i class="yl">MA10 ${i > 8 ? f1(E.ma(days, 10, i)) : '--'}</i>`}</span></div>
-<section class="plot">${tab === 'line' ? intraday({ ...t, live: C.demo ? null : C.hour }, (g) => moveName(C, g)) : tab === 'k' ? kchart(days.slice(-36), { mas: true, act: 'k', label: `近 ${Math.min(36, days.length)} 天日 K，最新 ${f1(t.c)}`, notes: days.slice(-36).map((x, k) => ({ i: k, on: x.fused, text: '饿出来的熔断' })).filter((x) => x.on).slice(-1) }) : kchart(E.weekly(days).slice(-26), { min: 16, act: 'w', label: '周 K' })}</section>
+<main><section class="quote"><div><h2>身体大盘指数</h2><div class="big ${ink(t.chg) || 'fl'}"><b>${f1(t.c)}</b><span>${sg(t.chg)}<br>${pc(t.pct)}</span></div></div>
+${stats([['今开', f1(t.o), ink(t.o - t.prev)], ['昨收', f1(t.prev)], ['最高', f1(t.h), ink(t.h - t.prev)], ['最低', f1(t.l), ink(t.l - t.prev)], ['振幅', `${swing.toFixed(2)}%`], [run < 0 ? '连跌' : '连涨', `${Math.abs(run)} 天`, run ? (run > 0 ? 'up' : 'dn') : ''], ['吃', t.intake], ['练', t.burn]])}</section>
+<div class="tabs">${[['line', '分时'], ['five', '五日'], ['k', '日K'], ['w', '周K'], ['m', '月K']].map(([v, n]) => html`<button type="button" data-act="tab" data-v="${v}" aria-pressed="${tab === v}">${n}</button>`)}<span>开户 ${days.length} 天</span></div>
+<div id="kpane">${kPane(C)}</div>
 <section class="tiles">${tiles}</section>
-${ask ? askBox(C, ask) : html`<a class="banner" href="#/report"><span>${C.say('banner.' + kind, C.vars(kind === 'fused' ? days.at(-2) : t), C.today)}</span><small>看战报 ›</small></a>`}
+${ask ? askBox(C, ask) : html`<a class="banner" href="#/report"><b>快讯</b><span>${C.say('banner.' + kind, C.vars(kind === 'fused' ? days.at(-2) : t), C.today)}</span><small>看战报 ›</small></a>`}
 ${note}${weak && html`<div class="tip">这周已经有三天以上吃得太少。先恢复正常吃饭；要是头晕、乏力、停经或者控制不住不吃，去看医生。</div>`}
-<div class="row stock th"><span>自选</span><span>最近一次</span><span>较上次</span></div>
-${w.length ? row('/pos', '体重', C.say(`tag.weight.${dir ? (dw * dir >= 0 ? 'good' : 'bad') : C.s.profile.goal === 'perform' ? 'free' : Math.abs(dw) <= 0.01 * w.at(-1).kg ? 'flat' : 'drift'}`, {}, C.today), `${kg(C, w.at(-1).kg)} kg`, w.length > 1 ? sg(dw) : '首日', ink(dw)) : row('/weigh', '体重', C.say('tag.weight.none', {}, C.today), '--', '去称重 ›', '')}
-${lifts.map((h) => row(`/lift/${h.lift.id}`, h.lift.name, C.say(h.ath && h.idle < 7 ? 'tag.ath' : h.idle >= 7 ? 'tag.idle' : 'tag.lift', { idle: h.idle }, h.lift.id + C.today), topText(h.last.top, h.lift), h.before ? pc(h.pct) : '首日', ink(h.pct)))}
-${!lifts.length && row('/sell', '力量', '还没上市', '--', '练一组 ›', '')}
-${n1 ? row('/night', '睡眠', C.say(`tag.sleep.${C.sleepKind(n1.sleep)}`, {}, C.today), hrs(n1.sleep), n2 ? (n1.sleep >= n2.sleep ? '+' : '-') + hrs(Math.abs(n1.sleep - n2.sleep)) : '首日', n2 ? ink(n1.sleep - n2.sleep) : '') : row('/night', '睡眠', '夜盘未开', '--', '记一晚 ›', '')}
+<div class="row stock th"><span>自选</span><span>走势</span><span>最近一次</span><span>较上次</span></div>
+${w.length ? row('/pos', '体重', C.say(`tag.weight.${dir ? (dw * dir >= 0 ? 'good' : 'bad') : C.s.profile.goal === 'perform' ? 'free' : Math.abs(dw) <= 0.01 * w.at(-1).kg ? 'flat' : 'drift'}`, {}, C.today), `${kg(C, w.at(-1).kg)} kg`, w.length > 1 ? sg(dw) : '首日', ink(dw), w.slice(-20).map((x) => x.kg)) : row('/weigh', '体重', C.say('tag.weight.none', {}, C.today), '--', '去称重 ›', 'go')}
+${lifts.map((h) => row(`/lift/${h.lift.id}`, h.lift.name, C.say(h.ath && h.idle < 7 ? 'tag.ath' : h.idle >= 7 ? 'tag.idle' : 'tag.lift', { idle: h.idle }, h.lift.id + C.today), topText(h.last.top, h.lift), h.before ? pc(h.pct) : '首日', ink(h.pct), h.pts.slice(-12).map((x) => x.v)))}
+${!lifts.length && row('/sell', '力量', '还没上市', '--', '练一组 ›', 'go')}
+${n1 ? row('/night', '睡眠', C.say(`tag.sleep.${C.sleepKind(n1.sleep)}`, {}, C.today), hrs(n1.sleep), n2 ? (n1.sleep >= n2.sleep ? '+' : '-') + hrs(Math.abs(n1.sleep - n2.sleep)) : '首日', n2 ? ink(n1.sleep - n2.sleep) : '', nights.slice(-14).map((x) => x.sleep)) : row('/night', '睡眠', '夜盘未开', '--', '记一晚 ›', 'go')}
 </main>${nav('/')}`;
+}
+
+// ---------- 大盘的图 ----------
+// 日 K、周 K、月 K 看哪一段：n 是一屏几根，off 是往回翻了几根
+const K_DEF = { k: 36, w: 26, m: 12 }, K_MIN = { k: 20, w: 16, m: 12 };
+export function kView(C, want = {}) {
+  const u = { n: {}, off: 0, sub: 'vol', ...C.ui.k, ...want }, tab = C.ui.tab, days = C.m.days, all = tab === 'k' ? days : tab === 'w' ? E.weekly(days) : E.monthly(days), T = all.length;
+  const n = Math.max(10, Math.min(u.n[tab] || K_DEF[tab], Math.max(T, 10), 240)), off = Math.max(0, Math.min(u.off, T - n)), to = T - off, from = Math.max(0, to - n);
+  return { all, from, to, bars: all.slice(from, to), n, off, sub: u.sub, tab, min: K_MIN[tab], more: n > 10, less: n < Math.min(T, 240) };
+}
+const MAS = [[5, 'ma5'], [10, 'ma10'], [20, 'ma20']];
+export const maLine = (all, i) => MAS.map(([k, c]) => html`<i class="${c}t">MA${k} ${i >= k - 1 ? f1(E.ma(all, k, i)) : '--'}</i>`);
+const eat = (v) => (v >= 10000 ? `${(v / 10000).toFixed(1)}万` : String(Math.round(v)));
+// 副图左上角那行数字，光标停在哪根就写哪根的
+export function subName(sub, all, i) {
+  if (sub === 'vol') return `成交 千卡　吃 ${all[i].intake}　练 ${all[i].burn}`;
+  const z = E[sub](all.slice(0, i + 1)).at(-1);
+  return sub === 'macd' ? html`MACD　<tspan class="sw1">DIF ${f1(z.dif)}</tspan>　<tspan class="sw2">DEA ${f1(z.dea)}</tspan>` : html`KDJ　<tspan class="sw1">K ${f1(z.k)}</tspan>　<tspan class="sw2">D ${f1(z.d)}</tspan>　<tspan class="sw3">J ${f1(z.j)}</tspan>`;
+}
+export function kPane(C) {
+  const days = C.m.days, t = C.m.today, tab = C.ui.tab;
+  if (tab === 'line' || tab === 'five' || !tab) return html`<div class="kinfo"><span>${tab === 'five' ? '最近五天连着看' : html`<i class="yl">均价线</i> 是当天平均在哪`}</span><span class="dim">记吃不记打</span></div>
+<section class="plot">${tab === 'five' ? fiveDay(days.slice(-5)) : intraday({ ...t, live: C.demo ? null : C.hour }, (g) => moveName(C, g))}</section>`;
+  const v = kView(C), { all, from, to, bars, sub } = v, cut = (l) => l.slice(from, to), last = all.at(-1);
+  const mas = MAS.map(([k, cls]) => ({ cls, v: bars.map((_, i) => E.ma(all, k, from + i)) }));
+  const notes = tab === 'k' ? bars.map((x, i) => ({ i, on: x.fused, text: '饿出来的熔断' })).filter((x) => x.on).slice(-1) : [];
+  const osc = sub === 'macd' ? cut(E.macd(all)) : sub === 'kdj' ? cut(E.kdj(all)) : null, name = subName(sub, all, to - 1), col = (k) => osc.map((x) => x[k]);
+  const pane = sub === 'macd' ? { name, zero: true, bars: col('bar'), lines: [{ v: col('dif'), cls: 'ma5' }, { v: col('dea'), cls: 'ma10' }] }
+    : sub === 'kdj' ? { name, lines: [{ v: col('k'), cls: 'ma5' }, { v: col('d'), cls: 'ma10' }, { v: col('j'), cls: 'ma20' }] }
+      : { name, vol: true, fmt: eat, bars: bars.map((b) => b.intake), lines: [{ v: bars.map((_, i) => (from + i < 4 ? null : all.slice(from + i - 4, from + i + 1).reduce((a, b) => a + b.intake, 0) / 5)), cls: 'ma5' }] };
+  return html`<div class="kinfo" id="readout">${maLine(all, to - 1)}</div>
+<section class="plot">${kchart(bars, { min: v.min, lines: mas, act: tab, label: `${{ k: '日', w: '周', m: '月' }[tab]} K，${bars.length} 根，最新 ${f1(last.c)}`, notes, sub: pane, last: { v: last.c, up: last.c >= last.prev }, tick: tab === 'm' ? (b) => b.d.slice(0, 7) : undefined })}</section>
+<div class="kbar">${[['vol', '成交'], ['macd', 'MACD'], ['kdj', 'KDJ']].map(([k, n]) => html`<button type="button" data-act="ksub" data-v="${k}" aria-pressed="${sub === k}">${n}</button>`)}<button type="button" class="z" data-act="kzoom" data-v="-1" aria-label="缩小，多看几根"${!v.less && raw(' disabled')}>−</button><button type="button" class="z" data-act="kzoom" data-v="1" aria-label="放大，少看几根"${!v.more && raw(' disabled')}>＋</button></div>`;
 }
 
 // ---------- 持仓 ----------
@@ -119,23 +156,24 @@ function bodyBox(C, b, goal) {
 export function position(C) {
   const p = C.pos, pr = C.s.profile, G = E.GOALS[pr.goal], short = pr.goal === 'cut', [title, name, rule] = POSITION[pr.goal], aim = G.dir ? pr.targetKg : null;
   const pts = C.m.weighs.map((w) => ({ d: w.d, v: w.kg })), bars = E.weeklyValues(pts.length ? [{ ...pts[0], o: pr.startKg }, ...pts.slice(1)] : []).slice(-26);
+  const seen = [pr.startKg, ...pts.map((x) => x.v)], step = pts.length > 1 ? pts.at(-1).v - pts.at(-2).v : null;
   const good = G.dir ? ink(p.profit) : '', days = C.m.days.slice(-14), any = days.some((d) => d.gap != null), { band } = E.energy(pr, C.m.today.body, C.today);
   let sp = -1; bars.forEach((b, i) => { if (i && short && b.c - b.o > 0.3 && (sp < 0 || b.c - b.o > bars[sp].c - bars[sp].o)) sp = i; });
-  return html`${head('持仓', title)}<main>
-<section class="quote"><div><h2 class="yl">${name}</h2><div class="big wt ${good || 'fl'}"><b>${C.mask ? '█.█' : sg(G.dir ? p.profit : p.now - pr.startKg)}</b><em>kg</em></div></div>
-<dl><dt>开仓价</dt><dd>${kg(C, pr.startKg)}</dd><dt>现价</dt><dd class="${ink(p.now - pr.startKg)}">${kg(C, p.now)}</dd>${aim && html`<dt>止盈价</dt><dd class="yl">${kg(C, aim)}</dd>`}</dl></section>
+  return html`${head('持仓', title)}<main class="pos">
+<section class="quote"><div><h2>${name}</h2><div class="big wt ${good || 'fl'}"><b>${C.mask ? '█.█' : sg(G.dir ? p.profit : p.now - pr.startKg)}</b><em>kg</em></div></div>
+${stats([['开仓价', kg(C, pr.startKg)], ['现价', kg(C, p.now), ink(p.now - pr.startKg)], ['止盈价', aim ? kg(C, aim) : '--', aim ? 'yl' : ''], ['较上次', C.mask ? MASK : step == null ? '--' : sg(step), C.mask ? '' : ink(step || 0)], ['最高', kg(C, Math.max(...seen))], ['最低', kg(C, Math.min(...seen))], ['报价', `${pts.length} 次`], ['持仓', `${C.m.days.length} 天`]])}</section>
 ${aim && html`<section class="pad"><div class="prog"><i style="width:${(p.done * 100).toFixed(1)}%"></i></div><div class="split"><span>已完成 ${(p.done * 100).toFixed(1)}%${!p.reached && !C.mask && `，还差 ${f1(Math.abs(p.need))} kg`}</span><span class="dim">${p.reached ? C.say('pos.done') : p.weeks ? C.say('pos.eta', { weeks: p.weeks }) : pts.length > 7 ? C.say('pos.stuck') : '称满一周才能估算'}</span></div></section>`}
 ${pr.goal === 'recomp' && bodyBox(C, p.body, pr.goal)}
 <section class="three bt">${cell('7 日均线', `${kg(C, p.avg)} kg`)}${cell('平均每周', p.perWeek == null ? '--' : `${sg(p.perWeek, 2)} kg`, ink(p.perWeek || 0))}${cell(C.say('pos.bmi', {}, 'x'), C.mask ? MASK : f1(p.bmi))}</section>
 ${pr.goal !== 'recomp' && bodyBox(C, p.body, pr.goal)}
 ${sec('体重周 K', rule)}
-<section class="plot">${bars.length ? kchart(bars, { h: 236, min: 11, act: 'kg', hide: C.mask, label: '体重周 K 线', target: aim, targetText: C.mask || aim == null ? '止盈线' : `止盈 ${f1(aim)}`, notes: short && sp > 0 ? [{ i: sp, text: C.say('pos.rebound', {}, bars[sp].d), above: true, cls: 'tu' }] : [] }) : emptyBox('还没称过重，K 线画不出来')}</section>
+<section class="plot">${bars.length ? kchart(bars, { h: 236, min: 11, act: 'kg', hide: C.mask, label: '体重周 K 线', last: { v: p.now, up: p.now >= (bars.at(-2)?.c ?? pr.startKg) }, target: aim, targetText: C.mask || aim == null ? '止盈线' : `止盈 ${f1(aim)}`, notes: short && sp > 0 ? [{ i: sp, text: C.say('pos.rebound', {}, bars[sp].d), above: true, cls: 'tu' }] : [] }) : emptyBox('还没称过重，K 线画不出来')}</section>
 <section class="pad"><a class="btn line" href="#/weigh">报价<small>称个体重</small></a></section>
 ${days.some((d) => d.prot != null) && html`${sec('每日蛋白质', `目标 ${C.m.today.protGoal} 克`)}<section class="plot">${protChart(days, { live: !C.demo && C.hour < 22 })}</section>`}
 ${microBox(C)}
 ${sec('每日热量缺口', `合理区间 ${band[0]} 到 ${band[1]}`)}
 <section class="plot">${any ? gapChart(days, band, { live: !C.demo && C.hour < 22 }) : emptyBox('记一天饮食就有了')}</section>
-<p class="pad yl">${C.say(E.canFast(pr, p.now, C.today) ? 'gap.fast' : 'gap.rule', { fuse: C.m.today.line }, 'x')}</p>${pr.fast52 && !E.canFast(pr, p.now, C.today) && html`<p class="pad dim small">${pr.goal === 'bulk' ? '增肌要多吃，5+2 不生效。' : 'BMI 低于 18.5 或未满 18 岁，5+2 已经自动停用。'}</p>`}</main>${nav('/pos')}`;
+<p class="pad yl">${C.say(E.canFast(pr, p.now, C.today) ? 'gap.fast' : 'gap.rule', { fuse: C.m.today.line }, 'x')}</p>${pr.fast52 && !E.canFast(pr, p.now, C.today) && html`<p class="pad dim small">${pr.goal === 'bulk' ? '增肌要多吃，5+2 不生效。' : 'BMI 低于 18.5 或未满 18 岁，5+2 已经自动停用。'}</p>`}</main>${ticker(C)}${nav('/pos')}`;
 }
 
 // 微量营养：单看一天说明不了什么，看一周平均到了推荐量的几成
@@ -251,7 +289,7 @@ ${burnNote(t)}${winBox(C, t)}${nutBox(C, t)}
 ${t.ask && askBox(C, t)}${underTip(C, t)}<a class="notelink bt" href="#/diet">以前每天吃了什么，翻饮食记录 ›</a>
 <div class="row deal th"><span>时间</span><span>方向</span><span>当日成交</span><span>千卡</span><span>指数</span></div>
 ${rows.reverse().map((r) => html`<${raw(r.id ? 'button type="button"' : 'div')} class="row deal" data-act="open-row" data-id="${r.id}"${raw(r.id ? ` aria-expanded="${C.ui.open === r.id}"` : '')}><span class="dim">${r.t}</span><b class="${r.cls || ''}">${r.side}</b><span class="nm2">${r.name}<small>${r.jab}</small></span><span>${r.kcal}</span><span class="${r.pts == null ? '' : ink(r.pts)}">${r.pts == null ? '' : sg(r.pts)}</span></${raw(r.id ? 'button' : 'div')}>${r.id && C.ui.open === r.id && html`<div class="ops">${dealOps(C, r.rec)}</div>`}`)}
-${!rows.length && emptyBox('这天一笔都没有。没记不等于没吃。')}${noteBox(C, C.date)}</main>${nav('/trade')}`;
+${!rows.length && emptyBox('这天一笔都没有。没记不等于没吃。')}${noteBox(C, C.date)}</main>${ticker(C)}${nav('/trade')}`;
 }
 
 // ---------- 买入 ----------
@@ -375,12 +413,18 @@ ${sec('自己加', '库里没有的写在这里')}
 }
 
 const RUNNING = /跑|冲刺|坡|走|骑|划|滑|雪橇/; // 这些计时、距离的动作，多给速度、坡度、间歇三格
+// 个股周 K 带上每周成交量：有重量的是总公斤数，其他是总次数、秒数、米数
+export function liftBars(C, h) {
+  const l = h.lift, sum = {}; if (!l) return { bars: [], vol: '' };
+  for (const r of C.s.recs) if (r.k === 'set' && r.lift === l.id) sum[r.d] = (sum[r.d] || 0) + (l.by ? r[l.by] || 0 : E.setLoad(r, l, C.m.by.get(r.d)?.body ?? C.s.profile.startKg) * r.reps);
+  return { bars: E.weeklyValues(h.pts.map((p) => ({ ...p, vol: sum[p.d] }))).slice(-26), vol: `每周成交 ${l.by ? unitOf(l) : 'kg'}` };
+}
 const BEST = { reps: '单组最多', sec: '单组最久', m: '单组最远' };
 export function lift(C, id) {
   const h = E.liftHistory(C.s, C.m, id), l = h.lift;
   if (!l) return html`${head('没有这个动作', '', ['/sell', '卖出'])}<main></main>${nav('/trade')}`;
-  const mine = C.s.recs.filter((r) => r.k === 'set' && r.lift === id), sets = mine.filter((r) => r.d === C.date).sort((a, b) => E.tradeHour(a.t) - E.tradeHour(b.t)), bars = E.weeklyValues(h.pts).slice(-26);
-  const kind = kindOfLift(l), hide = C.mask && !!l.bw, prev = mine.slice().sort((a, b) => (a.d + a.t < b.d + b.t ? 1 : -1))[0];
+  const mine = C.s.recs.filter((r) => r.k === 'set' && r.lift === id), sets = mine.filter((r) => r.d === C.date).sort((a, b) => E.tradeHour(a.t) - E.tradeHour(b.t));
+  const { bars, vol: volName } = liftBars(C, h), kind = kindOfLift(l), hide = C.mask && !!l.bw, prev = mine.slice().sort((a, b) => (a.d + a.t < b.d + b.t ? 1 : -1))[0];
   const u = C.ui.set[id] || { kg: prev?.kg ?? (kind === 'kg' ? 20 : 0), n: prev?.[l.by] ?? { reps: 10, sec: 30, m: 20 }[l.by] ?? prev?.reps ?? 5, kmh: prev?.kmh, inc: prev?.inc, rest: prev?.rest };
   const run = (l.by === 'sec' || l.by === 'm') && (RUNNING.test(l.name) || mine.some(paceText)), how = (n, lab, v, extra) => html`<label>${lab}<input name="${n}" type="number" inputmode="decimal" step="any" ${raw(extra)} value="${v ?? ''}"></label>`;
   const first = h.pts[0], vol = (r) => Math.round(E.setLoad(r, l, C.day.body) * r.reps), big = h.last ? bigValue(l, h.last.v) : ['--', ''], unit = { reps: '次数', sec: '秒数', m: '米数' }[l.by] || '次数';
@@ -388,9 +432,9 @@ export function lift(C, id) {
   const by = l.by === 'sec' || l.by === 'm' ? 5 : 1;
   return html`${head(l.name, dayBar(C), ['/sell', '卖出'])}<main class="form">${backfill(C)}
 <section class="quote"><div><h2 class="yl">${BEST[l.by] || '估算最大重量'}${!l.by && h.last && html`<small class="dim">　按 ${topText(h.last.top, l)} 换算</small>`}</h2><div class="big ${ink(h.chg) || 'fl'}"><b>${hide && h.last ? '██' : big[0]}</b>${l.by && h.last && html`<em>${big[1]}</em>`}${h.before && html`<span>${diffText(l, h.chg)}<br>${pc(h.pct)}</span>`}</div></div>${h.ath && html`<span class="stamp solid">历史新高</span>`}</section>
-${h.last && html`<section class="three">${cell('发行价', liftVal(C, l, first.v))}${cell('上市以来', pc((h.last.v / first.v - 1) * 100), ink(h.last.v - first.v))}${cell(h.oldBest ? `前高 ${md(h.oldBest.d)}` : '前高', h.oldBest ? liftVal(C, l, h.oldBest.v) : '--')}</section>`}
+${h.last && html`<section class="three">${cell('发行价', liftVal(C, l, first.v))}${cell('上市以来', pc((h.last.v / first.v - 1) * 100), ink(h.last.v - first.v))}${cell(h.oldBest ? `前高 ${md(h.oldBest.d)}` : '前高', h.oldBest ? liftVal(C, l, h.oldBest.v) : '--')}${cell('上市日', md(first.d))}${cell('成交', `${h.pts.length} 天 ${mine.length} 组`)}${cell('上次', h.idle ? `${h.idle} 天前` : '今天')}</section>`}
 ${sec('周 K', h.last ? C.say(h.ath ? 'stock.ath' : h.idle >= 7 ? 'stock.idle' : 'stock.ok', { idle: h.idle }, id + C.today) : '')}
-<section class="plot">${bars.length ? kchart(bars, { h: 200, min: 11, act: 'lift', label: `${l.name}周 K`, digits: l.by ? 0 : 1, hide }) : emptyBox(mine.length ? '以前记的写法和现在的记法对不上，画不出来。在下面改一下记法。' : '还没上市。做一组，今天就能挂牌。')}</section>
+<section class="plot">${bars.length ? kchart(bars, { min: 11, act: 'lift', label: `${l.name}周 K`, digits: l.by ? 0 : 1, hide, last: h.last && { v: h.last.v, up: h.chg >= 0 }, sub: { name: volName, vol: true, fmt: eat, bars: bars.map((b) => b.vol || 0) } }) : emptyBox(mine.length ? '以前记的写法和现在的记法对不上，画不出来。在下面改一下记法。' : '还没上市。做一组，今天就能挂牌。')}</section>
 <div class="row sets ${l.by ? 'by' : ''} th"><span>${dayName(C, C.date)}</span><span>${l.by ? '负重' : '重量'}</span><span>${l.side ? '每侧' : unit}</span>${!l.by && html`<span>成交量</span>`}<span></span></div>
 ${sets.map((r, i) => html`<div class="row sets ${l.by ? 'by' : ''}"><span class="dim">第 ${i + 1} 组</span><span>${loadText(r, l) || '--'}</span><span>${l.by || r.sec || r.m ? amountText(r) : r.reps}</span>${!l.by && html`<span>${hide ? '--' : `${vol(r)} kg`}</span>`}<button type="button" data-act="del" data-id="${r.id}" aria-label="删掉第 ${i + 1} 组">×</button>${paceText(r) && html`<small class="pace">${paceText(r)}</small>`}</div>`)}
 ${sets.length > 0 && html`<div class="row sets ${l.by ? 'by' : ''} sum"><span>合计 ${sets.length} 组</span><span></span><span>${l.by && valueText(l, sets.reduce((a, r) => a + (r[l.by] || 0), 0))}</span>${!l.by && html`<span>${hide ? '--' : `${sets.reduce((a, r) => a + vol(r), 0)} kg`}</span>`}<span></span></div>`}
@@ -428,7 +472,7 @@ export function night(C) {
   const seven = Array.from({ length: 7 }, (_, i) => { const d = E.addDays(C.date, i - 6); return { d, h: C.m.by.get(d)?.sleep ?? null }; });
   const last = C.s.recs.filter((x) => x.k === 'sleep').sort((a, b) => (a.d < b.d ? 1 : -1))[0];
   return html`${head('夜盘', dayBar(C), ['/', '大盘'])}<main class="form">${backfill(C)}${noteLink}
-<section class="quote"><div><h2 class="yl">${t.sleep == null ? '还没结算' : p > 0.05 ? '高开' : p < -0.05 ? '低开' : '平开'}</h2><div class="big ${ink(p) || 'fl'}"><b>${t.sleep == null ? '--' : sg(p)}</b><em>点</em></div></div><dl><dt>睡眠</dt><dd>${t.sleep == null ? '--' : hrs(t.sleep)}</dd><dt>入睡</dt><dd>${r?.timeUnknown ? '未报' : r?.bed ?? '--'}</dd><dt>起床</dt><dd>${r?.timeUnknown ? '未报' : r?.up ?? '--'}</dd></dl></section>
+<section class="quote"><div><h2 class="yl">${t.sleep == null ? '还没结算' : p > 0.05 ? '高开' : p < -0.05 ? '低开' : '平开'}</h2><div class="big ${ink(p) || 'fl'}"><b>${t.sleep == null ? '--' : sg(p)}</b><em>点</em></div></div>${stats([['睡眠', t.sleep == null ? '--' : hrs(t.sleep)], ['入睡', r?.timeUnknown ? '未报' : r?.bed ?? '--'], ['起床', r?.timeUnknown ? '未报' : r?.up ?? '--']], 'one')}</section>
 <section class="pad"><div class="say ${k === 'bad' ? 'gbg' : k === 'good' ? 'rbg' : 'nbg'}"><b>${C.say('night.' + k, C.vars(t), C.date)}</b></div></section>
 ${sec('近 7 晚', '7 小时线以上高开')}<section class="plot">${nightChart(seven)}</section>
 ${cafBox(C)}
@@ -460,7 +504,7 @@ ${all.map((f, i) => html`<button type="button" class="row seat ${f.me ? 'me' : '
 <form class="pad find" data-form="friend"><input name="code" placeholder="粘贴朋友发来的战绩码" aria-label="朋友的战绩码" autocomplete="off" required><button class="btn red">上榜</button></form>
 <section class="pad"><button type="button" class="btn line" data-act="copy-code">复制我的战绩码，发给朋友</button><p class="dim">战绩码只含席位名、指数和涨跌幅，不含体重。榜单不联网，成绩变了要重新发码。</p></section>
 ${sec('我的买入榜', C.say('rank.buy'))}<section class="pad">${bars(L.buy, 'rb')}</section>
-${sec('我的卖出榜', eaten && sold && sold < eaten.kcal ? C.say('rank.debt', { food: eaten.n }) : C.say('rank.sell'))}<section class="pad">${bars(L.sell, 'gb')}</section></main>${nav('/rank')}`;
+${sec('我的卖出榜', eaten && sold && sold < eaten.kcal ? C.say('rank.debt', { food: eaten.n }) : C.say('rank.sell'))}<section class="pad">${bars(L.sell, 'gb')}</section></main>${ticker(C)}${nav('/rank')}`;
 }
 
 // ---------- 战报 ----------

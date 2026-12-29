@@ -339,23 +339,53 @@ export const pct7 = (m) => {
 };
 export const ma = (list, k, i) => (i + 1 < k ? null : list.slice(i - k + 1, i + 1).reduce((a, b) => a + b.c, 0) / k);
 
-// 每日收盘合成周 K
-export function weekly(days) {
+// 每日收盘合成一根周 K、月 K。prev 是上一根的收盘，涨跌幅跟它比；吃的、练的加起来当成交量
+function grouped(days, keyOf) {
   const out = [];
   for (const x of days) {
-    const w = mondayOf(x.d), last = out[out.length - 1];
-    if (last && last.d === w) { last.h = Math.max(last.h, x.h); last.l = Math.min(last.l, x.l); last.c = x.c; last.end = x.d; } else out.push({ d: w, end: x.d, o: x.o, h: x.h, l: x.l, c: x.c });
+    const k = keyOf(x.d); let last = out[out.length - 1];
+    if (last?.d !== k) out.push(last = { d: k, end: x.d, prev: x.prev, o: x.o, h: x.h, l: x.l, c: x.c, intake: 0, burn: 0 });
+    last.h = Math.max(last.h, x.h); last.l = Math.min(last.l, x.l); last.c = x.c; last.end = x.d; last.intake += x.intake; last.burn += x.burn; last.pct = (last.c / last.prev - 1) * 100;
   }
   return out;
+}
+export const weekly = (days) => grouped(days, mondayOf);
+export const monthly = (days) => grouped(days, (d) => `${d.slice(0, 7)}-01`);
+// 副图用的两个老指标，只拿来看，不进指数
+export function macd(list) {
+  let fast = null, slow = null, dea = 0;
+  return list.map(({ c }) => {
+    fast = fast == null ? c : fast + (c - fast) * 2 / 13; slow = slow == null ? c : slow + (c - slow) * 2 / 27;
+    const dif = fast - slow; dea += (dif - dea) * 2 / 10;
+    return { dif, dea, bar: 2 * (dif - dea) };
+  });
+}
+export function kdj(list, n = 9) {
+  let k = 50, d = 50;
+  return list.map((x, i) => {
+    const w = list.slice(Math.max(0, i - n + 1), i + 1), hi = Math.max(...w.map((q) => q.h)), lo = Math.min(...w.map((q) => q.l));
+    k = (2 * k + (hi > lo ? (x.c - lo) / (hi - lo) * 100 : 50)) / 3; d = (2 * d + k) / 3;
+    return { k, d, j: 3 * k - 2 * d };
+  });
+}
+// 连涨、连跌了几天，跌是负数。没记账的日子跳过，平盘就断
+export function streak(days) {
+  let n = 0;
+  for (let i = days.length - 1; i >= 0; i--) {
+    const x = days[i]; if (x.halted) continue;
+    const s = Math.abs(x.pct) < 0.005 ? 0 : Math.sign(x.pct); if (!s || n && Math.sign(n) !== s) break;
+    n += s;
+  }
+  return n;
 }
 // 一串离散数值（体重、力量）合成周 K：开盘等于上周收盘
 export function weeklyValues(points) {
   const out = [];
   for (const p of points) {
     const w = mondayOf(p.d), last = out[out.length - 1];
-    if (last && last.d === w) { last.h = Math.max(last.h, p.v); last.l = Math.min(last.l, p.v); last.c = p.v; last.end = p.d; } else {
+    if (last && last.d === w) { last.h = Math.max(last.h, p.v); last.l = Math.min(last.l, p.v); last.c = p.v; last.end = p.d; if (p.vol) last.vol = (last.vol || 0) + p.vol; } else {
       const o = last ? last.c : p.o ?? p.v;
-      out.push({ d: w, end: p.d, o, h: Math.max(o, p.v), l: Math.min(o, p.v), c: p.v });
+      out.push({ d: w, end: p.d, o, h: Math.max(o, p.v), l: Math.min(o, p.v), c: p.v, ...(p.vol && { vol: p.vol }) });
     }
   }
   return out;

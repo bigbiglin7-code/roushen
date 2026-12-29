@@ -134,8 +134,12 @@ test('标了漏记的那天不算缺口；吃超了变色，按额度吃够的�
 });
 
 test('分时图的训练柱按消耗画：一场球比几组卷腹高', () => {
-  const tall = (recs) => { const m = E.buildMarket(mk(recs, { lifts: [{ id: 'abs', name: '卷腹', by: 'reps' }] }), '2026-11-02'); return Number(toStr(intraday({ ...m.today, live: null }, () => '')).match(/250v-([\d.]+)h8V250Z" fill="#1FD07A"/)[1]); };
-  assert.ok(tall([{ d: '2026-11-02', k: 'cardio', name: '足球', met: 8, min: 90 }]) > 2 * tall([1, 2, 3, 4, 5].map((i) => ({ d: '2026-11-02', k: 'set', lift: 'abs', kg: 0, reps: 20, t: `18:0${i}` }))));
+  const tall = (recs) => { const m = E.buildMarket(mk(recs, { lifts: [{ id: 'abs', name: '卷腹', by: 'reps' }] }), '2026-11-02'); return Number(toStr(intraday({ ...m.today, live: null }, () => '')).match(/278v-([\d.]+)h6V278Z" class="kdb"/)[1]); };
+  // 柱子按当天最高的一笔定比例，所以两样放在同一天里比
+  const abs = [1, 2, 3, 4, 5].map((i) => ({ d: '2026-11-02', k: 'set', lift: 'abs', kg: 0, reps: 20, t: `18:0${i}` })), ball = { d: '2026-11-02', k: 'cardio', name: '足球', met: 8, min: 90, t: '20:00' };
+  const both = toStr(intraday({ ...E.buildMarket(mk([...abs, ball], { lifts: [{ id: 'abs', name: '卷腹', by: 'reps' }] }), '2026-11-02').today, live: null }, () => ''));
+  const [a, b] = [...both.matchAll(/278v-([\d.]+)h6V278Z/g)].map((x) => Number(x[1]));
+  assert.ok(b > 2 * a, `${b} ${a}`); assert.ok(tall([ball]) > 40);
 });
 
 // 2026-11-02 是周一
