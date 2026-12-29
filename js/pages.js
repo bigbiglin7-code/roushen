@@ -201,7 +201,7 @@ ${hid > 0 && html`<p class="dim">有 ${hid} 条写到体重，打码时不显示
 // 额度从哪来：有手表活动量的日子写明白，好跟月记里 AI 报的数对
 function burnNote(t) {
   const all = t.base + t.burn;
-  const line = t.how === 'watch' ? (t.ball ? `这天消耗约 ${all}：静息 ${t.rest}，足球 ${t.ball}，手表活动 ${t.act} 扣掉这场球再打 75 折。` : `这天消耗约 ${all}：静息 ${t.rest}，加手表活动 ${t.act} 打 75 折。${t.burn ? '训练已经含在里面，单列成回款。' : ''}`)
+  const line = t.how === 'watch' ? (t.ball ? `这天消耗约 ${all}：静息 ${t.rest}，足球 ${t.ball}，手表活动 ${t.act}${t.apart ? '（不含这场球）打 75 折' : ' 扣掉这场球再打 75 折'}。` : `这天消耗约 ${all}：静息 ${t.rest}，加手表活动 ${t.act} 打 75 折。${t.burn ? '训练已经含在里面，单列成回款。' : ''}`)
     : t.how === 'part' ? `手表这天只记了 ${t.act}，${t.ball ? '没记全这场球' : '比训练还少，没戴全'}，没用它。消耗按平时估，约 ${all}。`
       : t.how === 'usual' ? `还没有这天的手表活动量，日常活动先按最近不训练那几天估。消耗约 ${all}。` : '';
   return line && html`<p class="pad dim small burnnote">${line}</p>`;

@@ -23,6 +23,10 @@ const DETAIL = {
   心率: ['心率法消耗', '心率强度', '无氧极限', '乳酸堆积', '有氧动力', '有氧耐力', '激活恢复', '1 区', '2 区', '3 区', '4 区', '5 区', '1 分钟恢复'],
 };
 const FIRST = { gym: ['类型', '时间', '时长', '动态', '平均心率', '最高心率'], food: ['日型', '体重', '体脂', '活动', '步数'] };
+// 第一行的项目名有几种叫法，“动态千卡”就是“动态”。各项该用“｜”隔开，用了分号、逗号、空格的，后面紧跟着项目名和冒号才切，免得切开数字里的逗号
+const plainKey = (k) => k.replace(/^(?:手表)?(?:全天)?/, '').replace(/(?:千卡|热量|消耗|kcal)$/i, '');
+const LOOSE = Object.fromEntries(Object.entries(FIRST).map(([z, l]) => [z, new RegExp(`[ ；;，,。、]{1,3}(?=(?:手表)?(?:全天)?(?:${l.join('|')})(?:千卡|热量|消耗|kcal)? ?[:：])`, 'gi')]));
+const WATCHED = /(?:手表|全天)[^。；;\d]{0,12}活动[^。；;\d]{0,6}(\d[\d,]*)\s*(?:千卡|大卡|kcal)/i;
 const row = (l) => `| ${l.join(' | ')} |`;
 
 // 发给 AI 的模板。例子里的数字都是编的，按这份写出来的，下面必须一条不差读得回来，测试里有检查
@@ -34,7 +38,7 @@ export const TEMPLATE_TEXT = `# 月记模板（肉身证券模板 1）
 
 1. 每份文件开头两行照抄，只改年月。“${MARK}”那一行别删，程序靠它认。
 2. 每天一段，标题只写日期和周几。同一天只有一段，后来补的写进原来那段。
-3. 一天里只有三样东西，顺序不变：第一行、表格、说明。不加别的小节。
+3. 一天里只有三样东西，顺序不变：第一行、表格、说明。不加别的小节。第一行每项之间用“｜”隔开，不用分号、逗号。
 4. 表头一个字都不改，列不增不减不换位置。一格只放一样东西，一格只写一个数。
 5. 估的数前面加“约”。估成范围的，表里写中间那一个，范围写进说明。没报的写“未报”，查不到的写“未知”，不补编。
 6. 怎么估的、数字从哪来、跟上次比、下次怎么练、身体状态、计划，全写进当天最下面的“说明”，一条一句。表里的备注不超过 40 个字。
@@ -47,7 +51,7 @@ export const TEMPLATE_TEXT = `# 月记模板（肉身证券模板 1）
 - 重量：杠铃写总重，哑铃写一只的重量，器械挂片写一边的重量，杆加片写加起来的总重。没负重的写“自重”，跑的写“—”，器械辅助写“辅助 15 kg”，加重的引体写“5 kg”。
 - 组×次：3×8；左右分开做的写“3×每侧 8”；计时写“3×60 秒”；算距离写“4×40 米”。
 - 冲刺的速度、坡度、间歇写在备注：10 km/h、坡度 6%、间歇 40 秒。
-- 足球一场一行，时长写手表或 App 记的运动时长。截图里还有的数，写进“跑动”“心率”两张表，截图里没有的行不写，两场就多一列“第 2 场”。
+- 足球一场一行，时长写手表或 App 记的运动时长。截图里还有的数，写进“跑动”“心率”两张表，截图里没有的行不写，两场就多一列“第 2 场”。别另做“项目、数值”的表，那样整场都读不到。
 - 整节都在跑步机、单车上做的，用“项目”那张表，消耗写手表的动态。
 - 用户主动说的感受才记，写进说明。
 
@@ -107,6 +111,7 @@ ${row(HEADS.sport)}
 ## 饮食睡眠
 
 - 第一行五项都要有，没报的写“未报”。体重写早上空腹称的。
+- 活动写手表全天的总数，训练和足球都含在里面；晚上才报的，回来改第一行，别只写进说明。踢球时没戴手表的，写成“500 kcal（不含足球）”。
 - 一顿一行。餐次只用这几个：${MEALS.join('、')}。比赛前后也写练前、练后；没说是哪一顿的写全天。
 - 时间写几点吃的；只知道几点报的，写“12:49 报”；都不知道写“未报”。
 - 内容只写食物和分量，用顿号隔开，不写热量、不写怎么估的。
@@ -222,7 +227,7 @@ export function fromTemplate(str, today = ymd(new Date())) {
 
   function day({ zone: z, d, n: top, lines: list }) {
     const part = z === 'gym' ? '训练' : z === 'night' ? '睡眠' : '饮食', first = FIRST[z] || [], rest = [], out = d ? note(d, part) : { data: [], said: [] };
-    let said = false, table = null, t = null, head = false;
+    let said = false, table = null, t = null, head = 0, act = false, want = z === 'gym' ? 'lift' : z === 'night' ? 'night' : 'meal';
     for (const { n, s: line } of list) {
       const s = line.replace(/\*\*|`/g, '').trim();
       if (!s || s[0] === '>' || /^[-|:\s]+$/.test(s)) continue;
@@ -235,7 +240,7 @@ export function fromTemplate(str, today = ymd(new Date())) {
     }
     // 第一行要先读：每组的时间靠它
     const lead = rest.findIndex((x) => x.s[0] !== '|' && x.s[0] !== '#' && first.includes(x.s.replace(/^[-•]\s*/, '').split(/[:：]/)[0].trim()) && /[:：]/.test(x.s));
-    if (lead >= 0 && d) { head = true; firstLine(rest.splice(lead, 1)[0]); }
+    if (lead >= 0 && d) { head = rest[lead].n; firstLine(rest.splice(lead, 1)[0]); }
     // 整天都没用模板的表：新来的 AI 还在照老办法写。先按老办法读，不让这天的数丢掉，再提醒
     if (d && z !== 'night' && rest.length && !rest.some((x) => x.h)) {
       const pre = z === 'gym' ? [`# 训练记录 · ${year} 年`] : [`# 饮食与睡眠记录 · ${year} 年`, '## 饮食'], keep = new Map(rest.map((x) => [x.n, lines[x.n - 1]])), end = rest.at(-1).n;
@@ -252,29 +257,35 @@ export function fromTemplate(str, today = ymd(new Date())) {
       if (s[0] === '#') { table = null; flag(n, '模板里没有这一节。数字放第一行或表里，其他的话放说明'); continue; }
       if (s[0] !== '|') { if (LIFTY.test(s) || /\d\s*(?:千卡|大卡|kcal)/i.test(s)) flag(n, '没写在表里，数没读到', true); else flag(n, '第一行和表格以外的话，挪到说明'); out.said.push(s.replace(/^[-•]\s*/, '')); continue; }
       const c = cells(s);
-      if (!table || !d && z !== 'night') { flag(n, table ? '上面的日期认不出来，这行没记' : `没有表头。${z === 'gym' ? row(HEADS.lift) : z === 'night' ? row(HEADS.night) : row(HEADS.meal)}`, true); continue; }
+      if (!table || !d && z !== 'night') { flag(n, table ? '上面的日期认不出来，这行没记' : `没有表头。${row(HEADS[want])}`, true); continue; }
       if (c.length !== table.cols) flag(n, `这一行有 ${c.length} 格，表头是 ${table.cols} 格`, c.length < table.cols - 1);
       if (c.length < table.cols - 1) continue;
       const at = (k) => (table.at[k] >= 0 ? c[table.at[k]] || '' : '');
       ({ lift, ball, sport, meal, night: sleep, detail: more })[table.kind](n, c, at);
     }
     if (d && !head && z !== 'night' && (rest.length || out.said.length || z === 'food')) flag(top, `缺第一行：${z === 'gym' ? '类型：…' : first.map((x) => `${x}：…`).join('｜')}`);
+    // 手表数晚上才报，AI 常常只补进说明。说明不入账，这天的消耗就只能估，所以要点名提醒
+    const late = z === 'food' && head && !act && out.said.map((x) => x.match(WATCHED)?.[1]).find(Boolean);
+    if (late) flag(head, `说明里写了手表活动 ${late}，第一行没写。把活动和步数填到第一行，不然这天的消耗只能估`, true);
     for (const [label, cols] of Object.entries(detail)) for (const [i, l] of cols.entries()) if (l.length) out.data.push(`${label}${cols.length > 1 ? `（第 ${i + 1} 场）` : ''}：${l.join(' · ')}`);
     // 合计和各餐加起来对一遍。有一餐没报数就没法对
     if (total && sums.n && !sums.gap && Math.abs(total.v - sums.kcal) > 30) flag(total.n, `合计写的是 ${Math.round(total.v)}，各餐加起来是 ${Math.round(sums.kcal)}`);
     if (total && !sums.n && !sums.gap) add(total.n, total.r);
 
     function firstLine({ n, s }) {
-      const got = {}, show = [];
-      for (const bit of s.replace(/^[-•]\s*/, '').split(/[｜|]/)) {
-        const [, k, v] = bit.match(/^\s*([^:：]+?)\s*[:：]\s*(.*?)\s*$/) || [null, bit.trim(), ''];
+      const got = {}, show = [], text = s.replace(/^[-•]\s*/, '').replace(/\s+/g, ' '), even = text.replace(LOOSE[z], '｜');
+      if (even.split(/[｜|]/).length > text.split(/[｜|]/).length) flag(n, '第一行每项之间用“｜”隔开，不用分号、逗号');
+      for (const bit of even.split(/[｜|]/)) {
+        const [, key, v0] = bit.match(/^ ?([^:：]+?) ?[:：] ?(.*)$/) || [null, bit.trim(), ''], k = first.includes(key) ? key : plainKey(key), v = v0.replace(/[。；;，, ]+$/, '');
         if (!k) continue;
+        if (k !== key && first.includes(k)) flag(n, `“${key.slice(0, 12)}”写成“${k}”`);
         if (!first.includes(k)) { flag(n, `第一行没有“${k.slice(0, 12)}”这一项，只有${first.join('、')}`); if (v) show.push(`${k} ${v}`); continue; }
         got[k] = v;
         if (!BLANK.test(v) && !/^体[重脂]$/.test(k)) show.push(`${k} ${v}`);
       }
       if (show.length) out.data.unshift(show.join(' · '));
-      t = parseTime(got.时间?.match(SPAN)?.[1] || got.时间);
+      t = parseTime(got.时间?.match(SPAN)?.[1] || got.时间); act = got.活动 && !BLANK.test(got.活动);
+      if (z === 'gym' && got.类型) want = /足球/.test(got.类型) ? 'ball' : /HIIT|跑步机|单车/i.test(got.类型) ? 'sport' : 'lift';
       if (z !== 'food') return;
       const gone = first.filter((k) => !(k in got)); if (gone.length) flag(n, `第一行少了${gone.join('、')}，没报就写“未报”`);
       const has = (k) => got[k] && !BLANK.test(got[k]), kg = has('体重') ? kgIn(got.体重) : null, fat = has('体脂') ? numeric(got.体脂) : null;

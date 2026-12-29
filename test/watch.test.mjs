@@ -50,6 +50,14 @@ test('足球用净消耗，不打折；手表含着这场的先扣掉，没记�
   assert.deepEqual([part.how, part.base], ['part', 1979]);
 });
 
+test('写明“不含足球”的：不再扣这场球，球赛和手表各算各的', () => {
+  const x = of('2026-12-10', [BALL], [day('2026-12-10', '520 kcal（不含足球）', ' · 步数 9,000')]);
+  assert.deepEqual([x.how, x.apart, total(x)], ['watch', true, Math.round(1648.75 + 800 + 520 * 0.75)]);
+  const y = of('2026-12-10', [BALL, RUN], [day('2026-12-10', '200 kcal（不含足球）')]); // 比同一天的跑步还少，还是没戴全
+  assert.equal(y.how, 'part');
+  assert.equal(of('2026-12-10', [], [day('2026-12-10', '520 kcal（不含足球）')]).apart, false); // 没有球赛就是普通的一天
+});
+
 test('还没有手表数的日子，按以前不训练那几天的中间数估；不够三天不估，也不拿后来的数改旧账', () => {
   const notes = [['2026-12-02', '600 kcal'], ['2026-12-03', '500 kcal'], ['2026-12-04', '700 kcal'], ['2026-12-09', '2,000 kcal']].map((x) => day(...x));
   const m = E.buildMarket(mk([RUN], notes), today), at = (d) => m.by.get(d);

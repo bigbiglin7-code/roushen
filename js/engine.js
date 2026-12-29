@@ -67,6 +67,8 @@ export function watchDays(notes) {
   }
   return out;
 }
+// 踢球时没戴手表的，月记会写“500 kcal（不含足球）”：这个数里没有球赛，不用再扣
+export const apartDays = (notes) => new Set((notes || []).filter((x) => x.part === '饮食' && /(?:^|· )活动 [^·]*不含(?:足球|球赛|踢球)/.test(x.data.join(' · '))).map((x) => x.d));
 // 月记第一行写了“日型：断食日”的日子。只拿来换目标的显示；算不算断食日、怎么打分，还是看实际吃了多少
 export function fastDays(notes) {
   const type = (x) => x.data.join(' · ').match(/(?:^|· )日型 ([^·]*)/)?.[1] || '';
@@ -74,10 +76,10 @@ export function fastDays(notes) {
 }
 const isBall = (r) => r.k === 'cardio' && r.name.includes('足球');
 // 这天除了静息，还动掉多少（含训练）。手表记的比当天的训练还少，说明没戴全，不用它
-function moved(act, burn, ball, idle) {
+function moved(act, burn, ball, idle, apart) {
   if (act == null) return null;
-  const v = ball ? ball + (act - ball / WATCH.ball) * WATCH.keep : act * WATCH.keep;
-  return v >= burn + (ball ? idle / 2 : 0) ? v : null; // 扣掉球赛后，剩的还不到平时活动的一半，多半是踢球时没戴
+  const v = ball ? ball + (apart ? act : act - ball / WATCH.ball) * WATCH.keep : act * WATCH.keep;
+  return v >= burn + (ball && !apart ? idle / 2 : 0) ? v : null; // 扣掉球赛后，剩的还不到平时活动的一半，多半是踢球时没戴
 }
 
 // idle 是训练以外的日常活动，不给就按“平时活动量”估
@@ -196,7 +198,7 @@ export function buildMarket(state, today) {
   const lifts = Object.fromEntries(state.lifts.map((l) => [l.id, l]));
   const by = new Map();
   for (const r of recs) { if (r.d > today) continue; if (!by.has(r.d)) by.set(r.d, []); by.get(r.d).push(r); }
-  const days = [], best = {}, weighs = [], watch = watchDays(state.notes), planned = fastDays(state.notes), still = []; // still：不训练的日子，手表记下的日常活动
+  const days = [], best = {}, weighs = [], watch = watchDays(state.notes), without = apartDays(state.notes), planned = fastDays(state.notes), still = []; // still：不训练的日子，手表记下的日常活动
   let prev = 1000, kg = null, lastTrain = null, week = '', fasts = 0, lowBefore = false;
   // 开户体重作为第一次称重前的参考
   const total = dayDiff(firstDate(state, today), today);
@@ -212,7 +214,7 @@ export function buildMarket(state, today) {
     for (const r of list) { if (r.k === 'food') intake += r.kcal; else { burn += burnOf(r, body); if (isBall(r)) ball += burnOf(r, body); } }
     burn = Math.round(burn);
     // 有手表活动量就按它算；没有的，按最近不训练那几天估，只看这天以前的，免得旧账跟着新数变。踢球的日子别处动得少，照旧
-    const plain = energy(profile, body, d), act = watch.get(d) ?? null, all = moved(act, burn, ball, plain.burn - plain.rest), usual = usualOf(still);
+    const plain = energy(profile, body, d), act = watch.get(d) ?? null, apart = ball > 0 && without.has(d), all = moved(act, burn, ball, plain.burn - plain.rest, apart), usual = usualOf(still);
     const idle = all != null ? all - burn : ball ? null : usual, en = idle == null ? plain : energy(profile, body, d, idle);
     if (all != null && !burn) still.push(all);
     // 蛋白质只在当天一半以上的热量都写了的时候才打分，不然漏写几样就成了“没吃够”
@@ -231,7 +233,7 @@ export function buildMarket(state, today) {
     const day = {
       plan, aim,
       d, prev, parts: { food: 0, weight: 0, train: 0, sleep: 0 }, path: [], halted: !list.length,
-      intake, burn, ball: Math.round(ball), rest: en.rest, act, how: all != null ? 'watch' : act != null ? 'part' : idle != null ? 'usual' : null, base: en.burn, quota: en.quota, fuse, line: en.fuse, budget, left: budget - intake, fast,
+      intake, burn, ball: Math.round(ball), rest: en.rest, act, apart, how: all != null ? 'watch' : act != null ? 'part' : idle != null ? 'usual' : null, base: en.burn, quota: en.quota, fuse, line: en.fuse, budget, left: budget - intake, fast,
       noFast: en.fast && low && !fast && intake < en.fuse ? (lowBefore ? 'next' : fasts >= FAST.perWeek ? 'week' : 'min') : null,
       gap: intake && flag !== 'forgot' ? en.burn + burn - intake : null, kg: w ? w.kg : null, body, sleep: null, prs: [], fused: false,
       prot: prot == null ? null : Math.round(prot), protOn, protGoal: protGoal(profile, body),

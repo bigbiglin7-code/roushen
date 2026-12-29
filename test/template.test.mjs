@@ -52,6 +52,26 @@ test('标题、第一行、合计对不上都会提醒', () => {
   assert.match(why(food(`${MEAL}| 早餐 | 08:20 | 全蛋 2 个 | 150 | 12 | 10 | 1 | |\n| 全天合计 | | | 500 | 12 | 10 | 1 | |`)), /合计写的是 500，各餐加起来是 150/);
   const one = food(`${MEAL}| 全天合计 | | | 1,500 | 90 | 50 | 150 | |`); assert.deepEqual(one.recs.map((x) => [x.name, x.kcal]), [['当天合计', 1500]]);
 });
+test('第一行没用“｜”隔开，用分号、逗号的也读，再提醒', () => {
+  const eat = `${MEAL}| 早餐 | 08:20 | 全蛋 2 个 | 150 | 12 | 10 | 1 | |`, plain = food(eat, '日型：断食日｜体重：71.5 kg｜体脂：未报｜活动：1,340 kcal｜步数：12,345');
+  assert.deepEqual(plain.issues, []);
+  for (const line of ['日型：断食日；体重：71.5 kg；体脂：未报；活动：1,340 kcal；步数：12,345。', '日型：断食日，体重：71.5 kg，体脂：未报，活动：1,340 kcal，步数：12,345', '日型:断食日  体重:71.5 kg  体脂:未报  活动:1,340 kcal  步数:12,345']) {
+    const r = food(eat, line); assert.deepEqual([r.recs, r.notes], [plain.recs, plain.notes], line);
+    assert.equal(r.issues.length, 1); assert.match(why(r), /用“｜”隔开/); assert.ok(!r.issues[0].lost);
+  }
+  const g = gym(`${LIFT}| 实力推 | 40 kg | 3×5 | |`, '类型：上肢推、核心；时间：18:05–19:10；时长：1:05:00；动态千卡：310；平均心率：118');
+  assert.deepEqual([g.recs[0].t, g.recs[0].timeUnknown, g.notes[0].data[0]], ['18:05', undefined, '类型 上肢推、核心 · 时间 18:05–19:10 · 时长 1:05:00 · 动态 310 · 平均心率 118']);
+  assert.match(why(g), /“动态千卡”写成“动态”/);
+});
+test('手表活动只写进了说明，第一行还是未报的，要提醒', () => {
+  const eat = `${MEAL}| 早餐 | 08:20 | 全蛋 2 个 | 150 | 12 | 10 | 1 | |\n\n### 说明\n- 手表全天活动 840 千卡、步数 11,200。`;
+  const r = food(eat); assert.equal(r.issues.length, 1); assert.ok(r.issues[0].lost); assert.match(why(r), /说明里写了手表活动 840/);
+  assert.deepEqual(food(eat, '日型：断食日｜体重：未报｜体脂：未报｜活动：840 kcal｜步数：11,200').issues, []);
+});
+test('足球没用足球表的，提醒里给的是足球表头', () => {
+  const r = gym('| 项目 | 数值 | 备注 |\n|---|---|---|\n| 距离 | 6,200 m | 冲刺 35 次 |', '类型：足球；时间：20:00–21:20；时长：1:18:00');
+  assert.equal(r.recs.length, 0); assert.match(why(r), /没有表头。\| 时间 \| 类型 \| 位置/);
+});
 test('哪天还在用老写法，先照老写法读，不丢数', () => {
   const r = gym('### 实际完成\n- 实力推 35kg 4×6\n- 哑铃平板卧推 15kg/手 3×11');
   assert.equal(r.recs.length, 7); assert.match(why(r), /先按老写法读了 7 条/);
