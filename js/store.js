@@ -65,9 +65,10 @@ export function cleanNote(x) {
   return data.length || said.length ? { d: x.d, part: x.part, ...(x.cl && { cl: cleanName(x.cl) }), data, said } : null;
 }
 // 读到的说明放进账本。云端的整份文件换新的；别的文件只换它写到的那几天
-export function withNotes(state, sources, { from = '1990-01-01', to = '9999-12-31' } = {}) {
+// kept 是像被整份盖掉的那几份云端文件：文件里没有的日子，说明也先留着
+export function withNotes(state, sources, { from = '1990-01-01', to = '9999-12-31', kept = [] } = {}) {
   const put = sources.flatMap((s) => (s.notes || []).map((x) => cleanNote({ ...x, cl: s.cloud ? s.name : '' }))).filter((x) => x && x.d >= from && x.d <= to);
-  const files = new Set(sources.filter((s) => s.cloud && !s.error).map((s) => s.name)), key = (x) => x.d + x.part, mine = new Map(put.map((x) => [key(x), x])); // 两份文件写了同一天，后面的算数
+  const files = new Set(sources.filter((s) => s.cloud && !s.error && !kept.includes(s.name)).map((s) => s.name)), key = (x) => x.d + x.part, mine = new Map(put.map((x) => [key(x), x])); // 两份文件写了同一天，后面的算数
   return [...(state.notes || []).filter((x) => !files.has(x.cl) && !mine.has(key(x))), ...mine.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : PARTS.indexOf(a.part) - PARTS.indexOf(b.part)));
 }
 
@@ -471,7 +472,14 @@ export function planCloud(state, sources, opts = {}) {
     const i = removed.findIndex((r) => plan.slot(r) === plan.slot(e.r) && (r.k !== 'food' || r.t === e.r.t || dishes(r, e.r)));
     if (i < 0) added.push(e); else changed.push({ e, from: removed.splice(i, 1)[0] });
   }
-  return Object.assign(plan, { mine: mine.length, added, changed, removed, filled, met: plan.entries.filter((e) => e.old && !e.take) }); // met 是以前导入过的同一条，从此算云端来的
+  // 一份文件突然少了一大半的日子，多半是写月记的 AI 拿一天的内容盖掉了整份。先不跟着删，等用户说确实不要了（opts.gone）
+  const spot = (r) => r.cl + r.d + (r.k === 'sleep'), still = new Set(sources.flatMap((s) => s.recs.map((r) => spot({ ...r, cl: s.name })))), kept = [];
+  for (const { name } of opts.gone ? [] : sources) {
+    const away = removed.filter((r) => r.cl === name && !still.has(spot(r)));
+    if (away.length < 10 || away.length * 2 <= mine.filter((r) => r.cl === name).length) continue;
+    const out = new Set(away); removed.splice(0, removed.length, ...removed.filter((r) => !out.has(r))); kept.push({ name, n: away.length, days: new Set(away.map((r) => r.d)).size });
+  }
+  return Object.assign(plan, { kept, mine: mine.length, added, changed, removed, filled, met: plan.entries.filter((e) => e.old && !e.take) }); // met 是以前导入过的同一条，从此算云端来的
 }
 export function bookCloud(state, sources, opts, batch) {
   const base = unbatch(state, batch), plan = planCloud(base, sources, opts), next = { ...base, lifts: base.lifts.slice() };
@@ -481,7 +489,7 @@ export function bookCloud(state, sources, opts, batch) {
   resolveLifts(next, put);
   const gone = [...plan.met.map((e) => e.old), ...plan.filled.map((x) => x.from), ...plan.changed.map((x) => x.from), ...plan.removed, ...plan.drop], out = new Set(gone);
   next.recs = base.recs.filter((r) => !out.has(r)).concat(put);
-  next.notes = withNotes(base, sources, opts);
+  next.notes = withNotes(base, sources, { ...opts, kept: plan.kept.map((x) => x.name) });
   return { next, plan, batch: { n: plan.added.length + plan.changed.length + plan.removed.length, ids: new Set(put.map((r) => r.id)), gone, had: new Set(base.lifts.map((l) => l.id)), refit: redo, notes: base.notes || [] } };
 }
 

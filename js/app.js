@@ -359,7 +359,7 @@ function holdImport() {
 }
 
 // ---------- 云端更新 ----------
-const cloudOpts = (u) => ({ to: ui.today, choices: { ...st().settings.cloud.choices, ...u.choices }, pass: u.pass });
+const cloudOpts = (u) => ({ to: ui.today, choices: { ...st().settings.cloud.choices, ...u.choices }, pass: u.pass, gone: u.gone });
 const setCloud = (more) => change((s) => { s.settings.cloud = { ...s.settings.cloud, ...more }; });
 // 云端来的一条在这里改了、删了：从此不跟云端
 const leave = (s, r) => { if (r.cl) s.settings.cloud.pass.push(S.passKey(s, r)); };
@@ -375,7 +375,7 @@ async function cloudUpdate(url = real.settings.cloud.url) {
   const show = () => { const p = path(); if (p === '/import') { freshImport(); ui.imp = u; book(true); return; } addEventListener('hashchange', () => { ui.imp = u; book(true); }, { once: true }); location.hash = '/import'; };
   const off = sources.reduce((k, s) => k + (s.issues?.length || 0), 0);
   // 数都没变，说明可能改了：直接换上，不用专门看一页
-  if (!n && !asked && !plan.met.length && !plan.filled.length) {
+  if (!n && !asked && !plan.met.length && !plan.filled.length && !plan.kept.length) {
     const notes = S.withNotes(real, sources, { to: ui.today }), line = JSON.stringify(notes) === JSON.stringify(real.notes || []) ? '读过了，云端没有新的改动' : watched(notes) !== watched(real.notes) ? '手表活动量有更新，额度重算了' : '数字没变，说明换成了新的';
     change((s) => { s.notes = notes; s.settings.cloud = { ...s.settings.cloud, url, at: u.at }; });
     if (off) toast(`${line}。有 ${off} 行没按模板写`, ['看看', show], 20000); else toast(line);
@@ -383,7 +383,7 @@ async function cloudUpdate(url = real.settings.cloud.url) {
   }
   // 一下子少了一大半，多半是云端那份没写完或放错了，先问一句
   if (plan.removed.length > 20 && plan.removed.length * 2 > plan.mine && !await confirmBox(`云端比上次少了 ${plan.removed.length} 条，超过一半。\n要是月记没写完整，先别更新。`, '照样更新')) return;
-  if (path() === from && !$('dialog')) show(); else toast(`云端读好了，${n ? `${n} 处更新` : `${plan.filled.length} 条补全了`}`, ['看看', show], 20000);
+  if (path() === from && !$('dialog')) show(); else toast(plan.kept.length ? '云端有份月记像被盖掉了，旧记录先留着' : `云端读好了，${n ? `${n} 处更新` : `${plan.filled.length} 条补全了`}`, ['看看', show], 20000);
 }
 
 // 直接拖进窗口，或在页面上粘贴文件：在哪一页都接得住
@@ -544,6 +544,7 @@ const act = {
   },
   'imp-clash-all': (d) => { ui.imp.choices = ui.imp.cloud ? Object.fromEntries(importPlan().clashes.map((c) => [c.id, d.v === 'both' && !c.both ? 'keep' : d.v])) : {}; ui.imp.fallback = d.v; book(); },
   // 云端的一条不要了，或者又要了。同样的几组一起
+  'cloud-gone': () => { ui.imp.gone = true; book(); },
   'cloud-pass': (d) => { const u = ui.imp; u.pass = u.pass.includes(d.v) ? u.pass.filter((k) => k !== d.v) : [...u.pass, ...Array(Number(d.n)).fill(d.v)]; book(); },
   'cloud-go': async () => {
     if (demo || ui.cloudBusy || !real.settings.cloud.url) return;

@@ -46,6 +46,15 @@ test('写法有点偏但看得懂的照读，再提醒', () => {
   assert.equal(f.recs[0].kcal, 650); assert.equal(f.recs.length, 1); assert.match(why(f), /热量只写一个数[\s\S]*营养：[\s\S]*中途的累计/);
 });
 test('蛋白写几个，不当成把营养写进了内容', () => assert.deepEqual(food(`${MEAL}| 早餐 | 未报 | 全蛋 1 个、蛋白 4 个 | 143 | 20.6 | 5.2 | 1.7 | |`).issues, []));
+test('“组×次”拆成组数、次数两列的也读，对不上几组的不猜', () => {
+  const head = '| 动作 | 重量 | 组数 | 次数 | 备注 |\n|---|---|---|---|---|\n', rows = [['实力推', '37 kg', '3×5', ''], ['平板支撑', '自重', '2×60 秒', ''], ['分腿蹲', '20 kg', '2×每侧 8', '每手重量']];
+  const want = gym(LIFT + rows.map((r) => `| ${r.join(' | ')} |`).join('\n')), r = gym(head + rows.map(([a, b, c, d]) => `| ${a} | ${b} | ${c.replace('×', ' | ')} | ${d} |`).join('\n'));
+  assert.deepEqual([r.recs, r.notes], [want.recs, want.notes]); assert.equal(want.recs.length, 7);
+  assert.equal(r.issues.length, 1); assert.ok(!r.issues[0].lost); assert.match(why(r), /表头要写成 \| 动作 \| 重量 \| 组×次/);
+  const odd = gym(`${head}| 引体向上 | 自重 | 3 组 | 7/7/6 | |\n| 面拉 | 17 kg | 3 | 未报 | |\n| 划船 | 33 kg | 3 | 8/8 | |`);
+  assert.deepEqual(odd.recs.map((x) => x.reps), [7, 7, 6]); assert.equal(odd.bad.length, 2);
+  assert.deepEqual(odd.issues.filter((x) => x.lost).map((x) => x.text), ['| 划船 | 33 kg | 3 | 8/8 | |']);
+});
 test('标题、第一行、合计对不上都会提醒', () => {
   const r = fromTemplate(`# 训练记录 · 2026 年 12 月\n> ${MARK}\n\n## 2026-12-18（周四）上肢推\n${LIFT}| 实力推 | 40 kg | 3×5 | |`, TODAY);
   assert.match(why(r), /写成“## 2026-12-18（周五）”/); assert.match(why(r), /缺第一行/); assert.equal(r.recs.length, 3);

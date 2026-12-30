@@ -36,13 +36,15 @@ export const TEMPLATE_TEXT = `# 月记模板（肉身证券模板 1）
 
 ## 共同的规则
 
-1. 每份文件开头两行照抄，只改年月。“${MARK}”那一行别删，程序靠它认。
-2. 每天一段，标题只写日期和周几。同一天只有一段，后来补的写进原来那段。
-3. 一天里只有三样东西，顺序不变：第一行、表格、说明。不加别的小节。第一行每项之间用“｜”隔开，不用分号、逗号。
-4. 表头一个字都不改，列不增不减不换位置。一格只放一样东西，一格只写一个数。
-5. 估的数前面加“约”。估成范围的，表里写中间那一个，范围写进说明。没报的写“未报”，查不到的写“未知”，不补编。
-6. 怎么估的、数字从哪来、跟上次比、下次怎么练、身体状态、计划，全写进当天最下面的“说明”，一条一句。表里的备注不超过 40 个字。
-7. 计划不算数。没吃的、没练的不写进表。
+1. 改文件之前先把整份读出来，写回去的也要是完整的一份，以前的日子一天都不能少。只能整份替换、又拿不到原文的，别动文件，把当天这一段发给用户。
+2. 补哪天、改哪天，先找到那天的日期标题，只动那一段。“下午加餐”“日型：未报”这样的字每天都有，按字去找会改到别的日子。
+3. 每份文件开头两行照抄，只改年月。“${MARK}”那一行别删，程序靠它认。
+4. 每天一段，标题只写日期和周几。同一天只有一段，后来补的写进原来那段。
+5. 一天里只有三样东西，顺序不变：第一行、表格、说明。不加别的小节。第一行每项之间用“｜”隔开，不用分号、逗号。
+6. 表头一个字都不改，列不增不减不换位置。一格只放一样东西，一格只写一个数。
+7. 估的数前面加“约”。估成范围的，表里写中间那一个，范围写进说明。没报的写“未报”，查不到的写“未知”，不补编。
+8. 怎么估的、数字从哪来、跟上次比、下次怎么练、身体状态、计划，全写进当天最下面的“说明”，一条一句。表里的备注不超过 40 个字。
+9. 计划不算数。没吃的、没练的不写进表。
 
 ## 训练
 
@@ -154,11 +156,14 @@ const SAME = { '蛋白质': '蛋白', '碳水化合物': '碳水', '组数×次�
 // 这一行是哪张表的表头。at 是列名在第几格，near 表示列名对不上但还读得了
 function headOf(line) {
   const l = cells(line).map((x) => SAME[flat(x)] || flat(x));
+  // 有的 AI 把“组×次”拆成“组数”“次数”两列。意思没有歧义，合起来读
+  const pair = [l.indexOf('组数'), l.indexOf('次数')], apart = !l.includes('组×次') && pair.every((i) => i >= 0);
+  if (apart) l[pair[0]] = '组×次';
   if (DETAIL[l[0]] && l.length > 1 && l.slice(1).every((x) => /^第\d场$/.test(x))) return { kind: 'detail', label: l[0], cols: l.length };
   for (const [kind, need] of Object.entries(NEED)) {
     if (!need.every((x) => l.includes(flat(x)))) continue;
     const want = HEAD_KEYS[kind], at = Object.fromEntries(HEADS[kind].map((x, i) => [x, l.indexOf(want[i])]));
-    return { kind, at, cols: l.length, near: l.join('|') !== want.join('|'), nu: l.map((x, i) => [i, nutrientOf(x), x]).filter(([, k]) => k) };
+    return { kind, at, cols: l.length, ...(apart && { times: pair[1] }), near: l.join('|') !== want.join('|'), nu: l.map((x, i) => [i, nutrientOf(x), x]).filter(([, k]) => k) };
   }
   return null;
 }
@@ -177,6 +182,11 @@ function doneIn(s) {
   if (m) { const u = m[4] || '', v = +m[3]; return +m[1] >= 1 && +m[1] <= 40 ? [{ sets: +m[1], side: !!m[2], ...(/秒/.test(u) ? { sec: v } : /分/.test(u) ? { sec: v * 60 } : /米|m/i.test(u) ? { m: v } : { reps: v }) }] : null; }
   return /^\d{1,3}(?:\s*[/／]\s*\d{1,3}){1,19}$/.test(s) ? s.split(/[/／]/).map((x) => ({ sets: 1, reps: +x, split: true })) : null;
 }
+// 组数、次数分成两格的，拼回一格。“3 组”和“10/10/8”这种，每组的次数已经写全了；对不上几组的不猜
+const timesIn = (sets, reps) => {
+  const n = sets.replace(/\s*组$/, ''), each = reps.split(/[/／]/).length;
+  return BLANK.test(n) || BLANK.test(reps) ? '未报' : each > 1 ? (each === +n ? reps : `${n}×?`) : `${n}×${reps}`;
+};
 // “1:18:00”是时分秒，“30:00”是 30 分钟，“1:18”是 1 小时 18 分
 const longIn = (s) => { const m = s.match(/^(\d{2,3})[:：](\d\d)$/); return m ? +m[1] + m[2] / 60 : (hoursIn(s) || 0) * 60; };
 const metres = (s) => { const n = numeric(s); return n == null ? null : /km|公里/i.test(s) ? n * 1000 : n; };
@@ -294,7 +304,7 @@ export function fromTemplate(str, today = ymd(new Date())) {
       if (kg != null) add(n, { d, k: 'weight', t: '07:30', timeUnknown: true, kg, ...(fat != null && { fat }) }); else if (fat != null) bad.set(n, '只写了体脂，没写体重，记不了');
     }
     function lift(n, c, at) {
-      const name = at('动作'), load = at('重量'), did = at('组×次'), says = at('备注');
+      const name = at('动作'), load = at('重量'), did = table.times == null ? at('组×次') : timesIn(at('组×次'), c[table.times] || ''), says = at('备注');
       if (!name) return flag(n, '没写动作名', true);
       if ([...name].length > 16) flag(n, '动作名最多 16 个字，做法写到备注');
       if (/^(?:未报|未知|记不清)$/.test(load) || BLANK.test(did)) { bad.set(n, lines[n - 1].trim()); return null; }
@@ -387,5 +397,5 @@ export function fromTemplate(str, today = ymd(new Date())) {
 // 复制给 AI 的一段话：哪份文件、第几行、错在哪，最后带上模板，没见过模板的 AI 也能照着改
 export function fixText(sources) {
   const list = sources.filter((s) => s.issues?.length);
-  return `我的月记有几行没按模板写，手机上的程序读不好。请照下面改原来的文件：只改写法，日期和数字不要变，挪走的话放进当天的说明，不要删。改完从头检查一遍。\n${list.map((s) => `\n文件：${s.name}\n${s.issues.map((x) => `第 ${x.n} 行：${x.text.slice(0, 160)}\n  问题：${x.why}`).join('\n')}\n`).join('')}\n下面是模板。\n\n${TEMPLATE_TEXT}`;
+  return `我的月记有几行没按模板写，手机上的程序读不好。请照下面改原来的文件：只改写法，日期和数字不要变，挪走的话放进当天的说明，不要删。改之前先把整份文件读出来，写回去的也要是完整的一份，别的日子一天都不能少；做不到就别动文件，把改好的那几行发给我。改完从头检查一遍。\n${list.map((s) => `\n文件：${s.name}\n${s.issues.map((x) => `第 ${x.n} 行：${x.text.slice(0, 160)}\n  问题：${x.why}`).join('\n')}\n`).join('')}\n下面是模板。\n\n${TEMPLATE_TEXT}`;
 }

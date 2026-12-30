@@ -84,6 +84,20 @@ test('读不出来的那份、和这次没出现的文件，原来的记录都�
   assert.equal(moved.next.recs.length, n); assert.ok(moved.next.recs.some((r) => r.cl === '月记/2026-02.md'));
 });
 
+test('一份月记被盖成只剩一天，旧记录和说明先留着；说了是自己删的才去掉', () => {
+  const eat = (d, kcal) => `### 2026-02-${d}（周二）\n| 餐 | 内容 | 热量 |\n|---|---|---|\n| 早餐 | 燕麦 1 碗 | ${kcal} kcal |\n| 午餐 | 盖饭 1 份 | ${kcal + 300} kcal |\n`;
+  const full = read(food(['01', '02', '03', '04', '05', '06'].map((d, i) => eat(d, 300 + i)).join('\n')), gym('- 高位下拉：50kg×10×40')), a = book(account(), full).next, cl = '饮食睡眠/2026-02.md';
+  a.notes = [{ d: '2026-02-01', part: '饮食', data: ['活动 510 kcal'], said: [], cl }]; const s = S.cleanState(a); assert.equal(s.recs.length, 22);
+  const one = read(food(eat('07', 400)), gym('- 高位下拉：50kg×10×40')), r = book(s, one); // 只少了 12 条，照总数那条线是不会问的
+  assert.deepEqual([count(r.plan), r.plan.kept], [[2, 0, 0, 0], [{ name: cl, n: 12, days: 6 }]]);
+  assert.equal(r.next.recs.length, 24); assert.equal(r.next.notes.length, 1);
+  assert.deepEqual(count(again(r.next, one)), [0, 0, 0, 0]); assert.equal(again(r.next, one).kept.length, 1); // 没补回去之前，每次都提醒
+  const back = again(r.next, read(food([...['01', '02', '03', '04', '05', '06'].map((d, i) => eat(d, 300 + i)), eat('07', 400)].join('\n')), gym('- 高位下拉：50kg×10×40')));
+  assert.deepEqual([count(back), back.kept], [[0, 0, 0, 0], []]); // 补回去以后什么都不多不少
+  const gone = book(s, one, { gone: true }); assert.deepEqual([count(gone.plan), gone.next.recs.length, gone.next.notes.length], [[2, 0, 12, 0], 12, 0]);
+  assert.deepEqual(again(s, read(food(['01', '02', '03', '04'].map((d, i) => eat(d, 300 + i)).join('\n')), gym('- 高位下拉：50kg×10×40'))).kept, []); // 只删了两天，照删
+});
+
 test('以前导入过的认得出来，从此跟着云端，蛋白质补上', () => {
   const s = account(); S.mergeRecs(s, read(food(meals(DAY)))[0].recs.map(({ prot, ...r }) => r));
   const { next, plan } = book(s, read(food(meals(DAY))));

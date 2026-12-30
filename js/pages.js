@@ -710,8 +710,9 @@ const badFiles = (C) => { const l = C.ui.imp.sources.filter((s) => s.error && !s
 const lostRows = (s) => (s.bad || []).map((n, k) => [n, s.lines?.[k] || '']).filter(([n]) => !s.issues?.some((x) => x.n === n && x.lost));
 function formatBox(C) {
   const list = C.ui.imp.sources.filter((s) => s.issues?.length), all = list.flatMap((s) => s.issues), lost = all.filter((x) => x.lost).length;
-  return all.length > 0 && html`${sec('没按模板写的', `${all.length} 行，${lost ? `${lost} 行的数没记上` : '数都读到了'}`)}
-${list.map((s) => html`<div class="pad imp-miss"><span>${s.name}</span>${s.issues.slice(0, 20).map((x) => html`<small>第 ${x.n} 行${x.lost && '，没记上'}：${C.mask && /体重|晨重/.test(x.text) ? '写到体重，打码时不显示' : x.text.slice(0, 60)}</small><small class="yl">${x.why}</small>`)}${s.issues.length > 20 && html`<small>还有 ${s.issues.length - 20} 行，复制的时候都带上。</small>`}</div>`)}
+  const rows = (gone) => list.map((s) => { const l = s.issues.filter((x) => x.lost === gone); return l.length > 0 && html`<div class="pad imp-miss"><span>${s.name}</span>${l.slice(0, 20).map((x) => html`<small>第 ${x.n} 行：${C.mask && /体重|晨重/.test(x.text) ? '写到体重，打码时不显示' : x.text.slice(0, 60)}</small><small class="yl">${x.why}</small>`)}${l.length > 20 && html`<small>还有 ${l.length - 20} 行，复制的时候都带上。</small>`}</div>`; });
+  return all.length > 0 && html`${sec('没按模板写的', lost ? `${lost} 行的数没记上` : '数都读到了')}
+${rows(true)}${all.length > lost && html`<details class="manage"><summary>${all.length - lost} 行只是写法不标准，数都读到了</summary>${rows(false)}</details>`}
 <section class="pad stack"><button type="button" class="btn line" data-act="fix-copy">复制，发给记录的 AI 去改</button><p class="dim">里面写了是哪几行、怎么改，还带着模板。AI 改完，再读一次就好。</p></section>`;
 }
 const notesRead = (C) => { const n = new Set(C.ui.imp.sources.flatMap((s) => (s.notes || []).map((x) => x.d))).size; return n > 0 && html`<p class="dim">${n} 天的说明也读了，收在交易页每天的最下面。</p>`; };
@@ -739,6 +740,8 @@ function cloudPreview(C, plan) {
   return html`<section class="pad stack"><div class="imp-stat" role="status"><span>${!total && off ? html`<b class="yl">${off}</b> 行没按模板写` : html`<b class="up">${total}</b> 处更新${u.batch ? '，已入账' : ''}`}</span><small>读了 ${u.sources.length} 份文件</small></div>
 <p class="dim">${total ? [[added, '新增'], [changed, '改了'], [removed, '删了']].filter(([l]) => l.length).map(([l, n]) => `${n} ${l.length} 条`).join(' · ') : full || sets || late || named ? '吃了什么、练了什么都没变。' : '云端没有新的改动。'}</p>
 ${met.length > 0 && html`<p class="dim">认出 ${met.length} 条以前记过的，往后跟着云端走。</p>`}${full > 0 && html`<p class="dim">${full} 笔补上了营养（蛋白、碳水、脂肪、咖啡因这些），热量没动。写全了的日子，饮食分跟着重算。</p>`}${paceNote(sets)}${named > 0 && html`<p class="dim">${named} 笔饮食只是名字换了写法，热量没变。</p>`}${late > 0 && html`<p class="dim">${late} 条补上了时间或距离，数没变。</p>`}${notesRead(C)}</section>
+${plan.kept.length > 0 && html`${sec('像被整份盖掉了', '旧记录先留着，没删')}${plan.kept.map((x) => html`<div class="pad imp-miss"><span>${x.name}</span><small class="yl">比上次少了 ${x.days} 天、${x.n} 条。多半是写月记的 AI 只写了新的一天，把前面的盖掉了。</small></div>`)}
+<section class="pad stack"><p class="dim">用电脑打开谷歌云盘，右键这份文件，点「文件信息」→「管理版本」，找到盖掉之前的那版，先点「永久保留」才能下载。把前面的日子补回去，再更新一次。</p><button type="button" class="btn line" data-act="cloud-gone">是我自己删的，这里也去掉</button></section>`}
 ${formatBox(C)}
 ${asked.length > 0 && clashBox(C, asked)}
 ${changed.length > 0 && html`${sec('改了的', '云端改了数字，这里跟着改')}${changed.slice().sort(by((x) => x.e.r)).slice(0, ROWS).map(({ e, from }) => line(e.r, diff(from, e.r), recText(C, from)[0] !== recText(C, e.r)[0] && html`<small>原来是 ${recText(C, from)[0]}</small>`))}${more(changed)}`}
